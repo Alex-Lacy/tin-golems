@@ -1,0 +1,10 @@
+{
+  "model": {
+    "type": "minecraft:special",
+    "base": "tingolems:item/tin_chest",
+    "model": {
+      "type": "minecraft:chest",
+      "texture": "tingolems:tin"
+    }
+  }
+}

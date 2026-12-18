@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,powered=false": {
+      "model": "tingolems:block/home_dock"
+    },
+    "facing=north,powered=true": {
+      "model": "tingolems:block/home_dock_on"
+    },
+    "facing=east,powered=false": {
+      "model": "tingolems:block/home_dock",
+      "y": 90
+    },
+    "facing=east,powered=true": {
+      "model": "tingolems:block/home_dock_on",
+      "y": 90
+    },
+    "facing=south,powered=false": {
+      "model": "tingolems:block/home_dock",
+      "y": 180
+    },
+    "facing=south,powered=true": {
+      "model": "tingolems:block/home_dock_on",
+      "y": 180
+    },
+    "facing=west,powered=false": {
+      "model": "tingolems:block/home_dock",
+      "y": 270
+    },
+    "facing=west,powered=true": {
+      "model": "tingolems:block/home_dock_on",
+      "y": 270
+    }
+  }
+}

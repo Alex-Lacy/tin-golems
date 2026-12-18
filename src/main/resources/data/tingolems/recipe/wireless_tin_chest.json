@@ -1,0 +1,27 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:tag_empty",
+        "tag": "c:ingots/tin"
+      }
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "T": "#c:ingots/tin",
+    "C": "#minecraft:copper_chests",
+    "R": "minecraft:redstone_torch",
+    "B": "minecraft:redstone_block"
+  },
+  "pattern": [
+    "TRT",
+    "TCT",
+    "TBT"
+  ],
+  "result": {
+    "id": "tingolems:wireless_tin_chest"
+  }
+}

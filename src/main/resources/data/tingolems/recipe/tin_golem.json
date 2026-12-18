@@ -1,0 +1,26 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:tag_empty",
+        "tag": "c:ingots/tin"
+      }
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "T": "#c:ingots/tin",
+    "S": "#minecraft:copper_golem_statues",
+    "R": "minecraft:redstone_torch"
+  },
+  "pattern": [
+    "TTT",
+    "TST",
+    "TRT"
+  ],
+  "result": {
+    "id": "tingolems:tin_golem"
+  }
+}

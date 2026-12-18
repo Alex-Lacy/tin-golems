@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": "tingolems:tin_chest",
+    "R": "minecraft:redstone_torch",
+    "B": "minecraft:redstone_block"
+  },
+  "pattern": [
+    "R",
+    "C",
+    "B"
+  ],
+  "result": {
+    "id": "tingolems:wireless_tin_chest"
+  }
+}

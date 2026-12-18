@@ -1,0 +1,27 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:tag_empty",
+        "tag": "c:storage_blocks/tin"
+      }
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "T": "#c:storage_blocks/tin",
+    "L": "minecraft:lapis_block",
+    "E": "minecraft:ender_pearl",
+    "C": "minecraft:comparator"
+  },
+  "pattern": [
+    "TLT",
+    "ECE",
+    "TLT"
+  ],
+  "result": {
+    "id": "tingolems:retrieval_block"
+  }
+}

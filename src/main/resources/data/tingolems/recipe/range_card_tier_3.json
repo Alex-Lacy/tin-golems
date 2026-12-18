@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "R": "minecraft:redstone_block",
+    "Q": "minecraft:quartz_block",
+    "L": "minecraft:lapis_block",
+    "C": "tingolems:range_card_tier_2",
+    "E": "minecraft:ender_eye"
+  },
+  "pattern": [
+    "RQR",
+    "LCL",
+    "RER"
+  ],
+  "result": {
+    "id": "tingolems:range_card_tier_3"
+  }
+}

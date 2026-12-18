@@ -1,0 +1,10 @@
+{
+  "model": {
+    "type": "minecraft:special",
+    "base": "tingolems:item/wireless_tin_chest",
+    "model": {
+      "type": "minecraft:chest",
+      "texture": "tingolems:wireless_tin"
+    }
+  }
+}

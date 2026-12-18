@@ -1,0 +1,61 @@
+# Tin Golems
+
+A storage mod for Minecraft 26.3 on NeoForge. Labeled tin chests, a tin golem that sorts items into them, and a
+retrieval block that hands items back out from anywhere in range.
+
+Tin itself comes from another mod. The recipes use the tags `c:ingots/tin` and `c:storage_blocks/tin`; while no mod
+provides them, the tin recipes stay switched off and everything is in the Tin Golems creative tab.
+
+## What is in it
+
+**Tin chest and wireless tin chest.** 36 slots (a pair holds 72). Each has a frame on its front. Put an item in the
+frame and the chest is labeled for that item; leave it empty and the chest is a drop-off chest. Set the label in the
+chest's screen, or sneak and right-click the frame with the item (sneak with an empty hand to take it back). A pair
+shares one label. Tin and wireless chests do not pair with each other. There are no locks: the frame is the whole
+access rule.
+
+**Tin golem.** Placing it puts down a flat home dock with the golem standing on it as a statue. A redstone signal
+into the dock switches the golem on; when the signal stops it walks home and switches off. While on, it takes items
+out of unlabeled tin chests and puts each into the chest labeled for it. Items with no labeled chest stay where they
+are. With nothing to sort it wanders and looks into chests. It works within 48 blocks of its dock (16 up and down),
+carries up to 4 stacks, plans its round so it walks the shortest way, and never climbs on chests. Breaking the dock
+leaves the golem as a statue; breaking or killing the golem removes its dock and drops the golem item and its cargo.
+Two quick hits break a statue.
+
+**Retrieval block.** Shows everything in every wireless tin chest in range, stacked and sorted, with a search box.
+Take items out with a click; nothing can be put in. It burns coal slowly (one coal lasts an hour, a coal block ten)
+and reads nothing while out of fuel. Reach is a 16 block radius, or 32, 48 and 64 with a tier I, II or III range
+card in its card slot. Plain tin chests never show up in it, so labeled chests and the golem still matter.
+
+## Recipes
+
+`T` tin ingot, `B` tin block.
+
+| Result | Top | Middle | Bottom |
+| --- | --- | --- | --- |
+| Tin chest | T T T | T, any copper chest, T | T T T |
+| Wireless tin chest | T, redstone torch, T | T, any copper chest, T | T, redstone block, T |
+| Wireless tin chest (from a tin chest) | redstone torch | tin chest | redstone block |
+| Tin golem | T T T | T, any copper golem statue, T | T, redstone torch, T |
+| Retrieval block | B, lapis block, B | ender pearl, comparator, ender pearl | B, lapis block, B |
+| Range card I | T, ender pearl, T | redstone, coal block, redstone | T, redstone, T |
+| Range card II | T, eye of ender, T | gold block, card I, gold block | T, lapis lazuli, T |
+| Range card III | redstone block, quartz block, redstone block | lapis block, card II, lapis block | redstone block, eye of ender, redstone block |
+
+## Settings
+
+`config/tingolems-synced.toml`: the golem's work radius, height, carried stacks and time per chest, how long one coal
+burns, and the reach of the retrieval block with and without each card.
+
+## Working on it
+
+- `./gradlew build` builds the jar and runs the unit tests.
+- `./gradlew runGameTestServer` runs the in-game tests (`TinGolemsGameTests`).
+- `./gradlew runShowcase` starts a client, builds a scene for every block, the golem and each screen in a fresh flat
+  world, saves pictures to `run/screenshots` and quits. Use it to check the look after changing textures, models or
+  screens. Without a display: `SDL_VIDEO_FORCE_EGL=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ./gradlew runShowcase`, with
+  `earlyWindowControl = false` in `run/config/fml.toml`.
+- `python3 tools/make_textures.py <vanilla assets/minecraft folder>` redraws every texture. Most are vanilla copper
+  textures recoloured as tin, so they need the vanilla ones to start from.
+- `src/dev` is only part of development runs: stand-in tin tags (iron counts as tin) and the showcase. None of it is
+  in the jar.

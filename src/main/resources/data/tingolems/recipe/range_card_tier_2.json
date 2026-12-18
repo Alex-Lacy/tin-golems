@@ -1,0 +1,28 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:tag_empty",
+        "tag": "c:ingots/tin"
+      }
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "T": "#c:ingots/tin",
+    "E": "minecraft:ender_eye",
+    "G": "minecraft:gold_block",
+    "C": "tingolems:range_card_tier_1",
+    "L": "minecraft:lapis_lazuli"
+  },
+  "pattern": [
+    "TET",
+    "GCG",
+    "TLT"
+  ],
+  "result": {
+    "id": "tingolems:range_card_tier_2"
+  }
+}
