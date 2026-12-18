@@ -48,7 +48,7 @@ public final class DominionApi {
         if (!overworld(level)) return Optional.empty();
         long now = now(level);
         for (List<Claim> claims : CLAIMS.values())
-            for (Claim c : claims) if (c.until() > now && c.box().contains(pos.getCenter())) return Optional.of(c.owner());
+            for (Claim c : claims) if (c.until() > now && c.box().contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) return Optional.of(c.owner());
         return Optional.empty();
     }
 
