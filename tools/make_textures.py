@@ -344,8 +344,8 @@ def blocks():
 def cards():
     cores = {1: REDSTONE, 2: [(120, 84, 10), (190, 140, 20), (240, 196, 50), (255, 232, 110), (255, 250, 200)],
              3: [(20, 90, 80), (30, 150, 120), (70, 210, 170), (150, 245, 215), (230, 255, 245)],
-             # IV (placeholder until Visual's pass): every arc lit in nether-star violet.
-             4: [(60, 20, 90), (100, 40, 150), (160, 90, 220), (215, 170, 250), (250, 235, 255)]}
+             # IV is the nether star's card: star white on a dark face, where I to III are a colour on bare tin.
+             4: [(70, 96, 104), (128, 170, 172), (214, 238, 232), (255, 255, 255), (255, 250, 140)]}
     for tier, core in cores.items():
         img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
         for y in range(1, 15):
@@ -358,6 +358,11 @@ def cards():
                     img.putpixel((x, y), (TIN[1] if x == 12 or y == 14 else TIN[5]) + (255,))
                 else:
                     img.putpixel((x, y), TIN[3 if (x + y) % 3 else 4] + (255,))
+        if tier == 4:
+            # III already lights every arc, so IV sets them in a dark window, as a screen rather than a print.
+            for y in range(3, 11):
+                for x in range(4, 12):
+                    img.putpixel((x, y), (TIN[0] if y == 3 or x == 4 else DARK) + (255,))
         # A contact strip along the bottom.
         for x in range(5, 11):
             img.putpixel((x, 12), ((120, 84, 10) if x % 2 else (240, 196, 50)) + (255,))
@@ -369,6 +374,12 @@ def cards():
         for k in range(3):
             for x, y in arcs[k]:
                 img.putpixel((x, y), (core[2 if k < tier else 0] if k < tier else TIN[2]) + (255,))
+        if tier == 4:
+            # The source is the star itself: a four-point glint with the nether star's yellow heart.
+            for x, y in ((7, 8), (8, 8), (6, 9), (9, 9), (7, 10), (8, 10)):
+                img.putpixel((x, y), core[1] + (255,))
+            img.putpixel((7, 9), core[4] + (255,))
+            img.putpixel((8, 9), core[4] + (255,))
         save(img, f"item/range_card_tier_{tier}.png")
 
 
