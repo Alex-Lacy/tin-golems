@@ -4,6 +4,10 @@ import io.github.alexlacy.tingolems.Config;
 import io.github.alexlacy.tingolems.Content;
 import io.github.alexlacy.tingolems.chest.ChestIndex;
 import io.github.alexlacy.tingolems.chest.TinChestBlockEntity;
+import io.github.alexlacy.tingolems.chest.WirelessIndex;
+import io.github.alexlacy.tingolems.domain.Domain;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -53,11 +57,15 @@ public class RetrievalBlockEntity extends BaseContainerBlockEntity implements Wo
         return stack.is(Items.COAL) || stack.is(Items.COAL_BLOCK);
     }
 
+    /** Range Card IV burns coal this much faster: one coal per 40 minutes instead of 60 (AL, Dec 18). */
+    public static final double DOMAIN_BURN = 1.5;
+
     public static void serverTick(Level level, BlockPos pos, BlockState state, RetrievalBlockEntity be) {
         if (be.burn > 0) be.burn--;
         if (be.burn <= 0) {
             ItemStack fuel = be.items.get(FUEL);
             int ticks = fuelTicks(fuel);
+            if (be.domainWide()) ticks = (int) Math.round(ticks / DOMAIN_BURN);
             if (ticks > 0) {
                 fuel.shrink(1);
                 be.burn = be.burnTotal = ticks;
@@ -86,18 +94,56 @@ public class RetrievalBlockEntity extends BaseContainerBlockEntity implements Wo
         return burnTotal;
     }
 
-    /** How far the block reaches to each side, from the card in its slot. */
-    public int range() {
-        return Config.range(RangeCardItem.tierOf(items.get(CARD)));
+    /** Reach that means the owner's whole domain (Range Card IV with Dominion), in place of a block count. */
+    public static final int DOMAIN = -1;
+
+    /**
+     * Whether the card reaches the owner's whole domain: Range Card IV, where Dominion's claim rules apply. Elsewhere
+     * (no Dominion, another dimension) it works like Range Card III.
+     */
+    public boolean domainWide() {
+        return RangeCardItem.tierOf(items.get(CARD)) == RangeCardItem.DOMAIN_TIER && level != null && Domain.applies(level);
     }
 
-    /** The wireless tin chests in reach, nearest first. Empty while the block is out of fuel. */
+    /** How far the block reaches to each side, from the card in its slot; {@link #DOMAIN} for the whole domain. */
+    public int range() {
+        if (domainWide()) return DOMAIN;
+        return Config.range(Math.min(3, RangeCardItem.tierOf(items.get(CARD))));
+    }
+
+    /**
+     * The loaded wireless tin chests in reach, nearest first. Empty while the block is out of fuel. With Dominion only
+     * those on its owner's land (and none in the wilderness); checked again on every take, since this is asked then.
+     */
     public List<TinChestBlockEntity> chests() {
         if (!(level instanceof ServerLevel server) || !lit()) return List.of();
-        int range = range();
         List<TinChestBlockEntity> out = new ArrayList<>();
-        for (TinChestBlockEntity chest : ChestIndex.of(server).inBox(worldPosition, range, range)) if (chest.wireless()) out.add(chest);
+        if (domainWide()) {
+            Optional<UUID> owner = Domain.owner(server, worldPosition);
+            if (owner.isEmpty()) return List.of();
+            for (TinChestBlockEntity chest : ChestIndex.of(server).all())
+                if (chest.wireless() && owner.equals(Domain.owner(server, chest.getBlockPos()))) out.add(chest);
+        } else {
+            int range = range();
+            for (TinChestBlockEntity chest : ChestIndex.of(server).inBox(worldPosition, range, range))
+                if (chest.wireless() && Domain.sameDomain(server, worldPosition, chest.getBlockPos())) out.add(chest);
+        }
         out.sort(Comparator.comparingDouble(c -> c.getBlockPos().distSqr(worldPosition)));
+        return out;
+    }
+
+    /**
+     * With Range Card IV: the wireless chests on the owner's land whose chunks aren't loaded, with what each held when
+     * it unloaded. Taking from one loads its chunk briefly.
+     */
+    public List<WirelessIndex.Entry> remoteChests() {
+        if (!(level instanceof ServerLevel server) || !lit() || !domainWide()) return List.of();
+        Optional<UUID> owner = Domain.owner(server, worldPosition);
+        if (owner.isEmpty()) return List.of();
+        List<WirelessIndex.Entry> out = new ArrayList<>();
+        for (WirelessIndex.Entry e : WirelessIndex.of(server).all())
+            if (!server.isLoaded(e.pos()) && owner.equals(Domain.owner(server, e.pos()))) out.add(e);
+        out.sort(Comparator.comparingDouble(e -> e.pos().distSqr(worldPosition)));
         return out;
     }
 

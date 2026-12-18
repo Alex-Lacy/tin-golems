@@ -27,6 +27,13 @@ Take items out with a click; nothing can be put in. It burns coal slowly (one co
 and reads nothing while out of fuel. Reach is a 16 block radius, or 32, 48 and 64 with a tier I, II or III range
 card in its card slot. Plain tin chests never show up in it, so labeled chests and the golem still matter.
 
+**With Dominion.** Golems and retrieval blocks keep to their owner's land: a golem only takes from and fills chests
+on the land its dock stands on, and a retrieval block only lists chests on its own owner's land. In the wilderness
+they use no chests at all. Allies trusted with your chests can open your retrieval block. Range card IV, which needs
+Dominion, reaches every wireless tin chest on your land, outposts included, and burns coal 1.5 times as fast (one coal
+lasts 40 minutes). Chests in unloaded chunks are listed as they were when last seen, and taking from one loads it for
+a moment. Without Dominion, or where its claims don't apply, card IV works like card III.
+
 ## Recipes
 
 `T` tin ingot, `B` tin block.
@@ -41,6 +48,7 @@ card in its card slot. Plain tin chests never show up in it, so labeled chests a
 | Range card I | T, ender pearl, T | redstone, coal block, redstone | T, redstone, T |
 | Range card II | T, eye of ender, T | gold block, card I, gold block | T, lapis lazuli, T |
 | Range card III | redstone block, quartz block, redstone block | lapis block, card II, lapis block | redstone block, eye of ender, redstone block |
+| Range card IV (Dominion only) | B, nether star, B | diamond block, card III, diamond block | B, empty, B |
 
 ## Settings
 
@@ -58,4 +66,5 @@ burns, and the reach of the retrieval block with and without each card.
 - `python3 tools/make_textures.py <vanilla assets/minecraft folder>` redraws every texture. Most are vanilla copper
   textures recoloured as tin, so they need the vanilla ones to start from.
 - `src/dev` is only part of development runs: stand-in tin tags (iron counts as tin) and the showcase. None of it is
-  in the jar.
+  in the jar. It also has a stand-in for Dominion's API, so the game tests can claim land; with no test claims
+  standing it changes nothing.

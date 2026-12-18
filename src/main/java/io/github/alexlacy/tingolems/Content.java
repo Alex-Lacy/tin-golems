@@ -104,6 +104,9 @@ public final class Content {
             p -> p.stacksTo(16).rarity(Rarity.UNCOMMON));
     public static final DeferredItem<RangeCardItem> RANGE_CARD_3 = ITEMS.registerItem("range_card_tier_3", p -> new RangeCardItem(3, p),
             p -> p.stacksTo(16).rarity(Rarity.RARE));
+    /** Reaches the owner's whole domain; only made with Dominion installed (its recipe needs it). */
+    public static final DeferredItem<RangeCardItem> RANGE_CARD_4 = ITEMS.registerItem("range_card_tier_4", p -> new RangeCardItem(RangeCardItem.DOMAIN_TIER, p),
+            p -> p.stacksTo(16).rarity(Rarity.EPIC));
 
     // ----- tin golem -----
 
@@ -131,6 +134,7 @@ public final class Content {
                 out.accept(RANGE_CARD_1.get());
                 out.accept(RANGE_CARD_2.get());
                 out.accept(RANGE_CARD_3.get());
+                if (io.github.alexlacy.tingolems.domain.Domain.present()) out.accept(RANGE_CARD_4.get());
             })
             .build());
 

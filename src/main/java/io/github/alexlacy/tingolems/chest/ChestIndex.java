@@ -70,6 +70,13 @@ public final class ChestIndex {
         return size;
     }
 
+    /** Every loaded chest of the dimension. */
+    public List<TinChestBlockEntity> all() {
+        List<TinChestBlockEntity> out = new ArrayList<>(size);
+        for (List<TinChestBlockEntity> list : byChunk.values()) for (TinChestBlockEntity chest : list) if (!chest.isRemoved()) out.add(chest);
+        return out;
+    }
+
     /** The chests within the box around a centre: rx to each side on x and z, ry up and down. */
     public List<TinChestBlockEntity> inBox(BlockPos centre, int rx, int ry) {
         List<TinChestBlockEntity> out = new ArrayList<>();

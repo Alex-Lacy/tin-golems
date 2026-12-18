@@ -2,6 +2,7 @@ package io.github.alexlacy.tingolems.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.alexlacy.tingolems.TinGolems;
+import io.github.alexlacy.tingolems.retrieval.RetrievalBlockEntity;
 import io.github.alexlacy.tingolems.retrieval.RetrievalMenu;
 import io.github.alexlacy.tingolems.retrieval.RetrievalPayloads;
 import java.text.NumberFormat;
@@ -189,12 +190,18 @@ public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
         graphics.pose().popMatrix();
     }
 
+    /** The reach as shown: blocks to each side, or the owner's whole domain (Range Card IV). */
+    private Component rangeText() {
+        return menu.range() == RetrievalBlockEntity.DOMAIN ? Component.translatable("gui.tingolems.retrieval.reach.domain")
+                : Component.literal(String.valueOf(menu.range()));
+    }
+
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractLabels(graphics, mouseX, mouseY);
         if (!menu.lit()) return;
         Component status = Component.translatable(menu.chests() == 1 ? "gui.tingolems.retrieval.status.one" : "gui.tingolems.retrieval.status",
-                menu.chests(), menu.range());
+                menu.chests(), rangeText());
         graphics.text(font, status, GRID_X + COLUMNS * 18 - 1 - font.width(status), inventoryLabelY, TEXT, false);
     }
 
@@ -219,7 +226,7 @@ public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
                     Component.translatable("gui.tingolems.retrieval.fuel.hint").withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
         } else if (hoveredSlot != null && !hoveredSlot.hasItem() && hoveredSlot.index == 1) {
             graphics.setComponentTooltipForNextFrame(font, List.of(Component.translatable("gui.tingolems.retrieval.card_slot"),
-                    Component.translatable("gui.tingolems.retrieval.card_slot.hint", menu.range()).withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
+                    Component.translatable("gui.tingolems.retrieval.card_slot.hint", rangeText()).withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
         } else {
             super.extractTooltip(graphics, mouseX, mouseY);
         }

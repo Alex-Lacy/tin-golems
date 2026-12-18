@@ -13,9 +13,11 @@ import io.github.alexlacy.tingolems.golem.TinGolem;
 import io.github.alexlacy.tingolems.retrieval.RetrievalBlock;
 import io.github.alexlacy.tingolems.retrieval.RetrievalBlockEntity;
 import io.github.alexlacy.tingolems.retrieval.RetrievalMenu;
+import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -92,6 +94,15 @@ public final class TinGolemsGameTests {
         add(event, env, "retrieval_takes_items_out", 40, TinGolemsGameTests::retrievalTakes);
         add(event, env, "retrieval_accepts_only_coal_from_hoppers", 20, TinGolemsGameTests::retrievalHopperRules);
         add(event, env, "recipes_load", 20, TinGolemsGameTests::recipesLoad);
+
+        // With Dominion: a stand-in for its API in development runs lets these tests claim land. They run in a batch of
+        // their own, so their claims never touch the tests above.
+        if (claimHook() != null) {
+            Holder<TestEnvironmentDefinition<?>> dominion = event.registerEnvironment(TinGolems.id("dominion"));
+            add(event, dominion, "golem_keeps_to_its_owners_land", 1200, TinGolemsGameTests::golemKeepsToItsLand);
+            add(event, dominion, "retrieval_keeps_to_its_owners_land", 40, TinGolemsGameTests::retrievalKeepsToItsLand);
+            add(event, dominion, "range_card_iv_reaches_outposts", 1200, TinGolemsGameTests::cardFourReachesOutposts);
+        }
     }
 
     private static void add(RegisterGameTestsEvent event, Holder<TestEnvironmentDefinition<?>> env, String name, int ticks, Consumer<GameTestHelper> body) {
@@ -496,6 +507,155 @@ public final class TinGolemsGameTests {
             check(helper, recipes.byKey(ResourceKey.create(Registries.RECIPE, TinGolems.id(name))).isPresent(), "recipe " + name + " did not load");
         }
         helper.succeed();
+    }
+
+    // ----- with Dominion -----
+
+    private static final UUID ME = new UUID(0, 1);
+    private static final UUID NEIGHBOUR = new UUID(0, 2);
+
+    /** The stand-in Dominion API's hook for claiming land (development runs only); null when it isn't there. */
+    private static Method claimHook() {
+        try {
+            return Class.forName("dominion.api.DominionApi").getMethod("testClaim", Object.class, ServerLevel.class, BlockPos.class, BlockPos.class, UUID.class, int.class);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
+    /** Claims world columns from {@code a} to {@code b} for {@code owner}, for the rest of this test. */
+    private static void claimAbsolute(GameTestHelper helper, BlockPos a, BlockPos b, UUID owner) {
+        try {
+            claimHook().invoke(null, helper, helper.getLevel(), new BlockPos(Math.min(a.getX(), b.getX()), -64, Math.min(a.getZ(), b.getZ())),
+                    new BlockPos(Math.max(a.getX(), b.getX()), 319, Math.max(a.getZ(), b.getZ())), owner, 1300);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Claims the columns from (x1, z1) to (x2, z2), in test floor coordinates, for {@code owner}. */
+    private static void claim(GameTestHelper helper, int x1, int z1, int x2, int z2, UUID owner) {
+        claimAbsolute(helper, helper.absolutePos(at(x1, 0, z1)), helper.absolutePos(at(x2, 0, z2)), owner);
+    }
+
+    /** Lets this test's land go again. */
+    private static void release(GameTestHelper helper) {
+        try {
+            Class.forName("dominion.api.DominionApi").getMethod("testRelease", Object.class).invoke(null, helper);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * My golem's land ends at x = 8 and my neighbour's begins at x = 9. Their chests are labeled for what mine carries,
+     * and one of theirs holds gold a chest of mine is labeled for: the golem must use none of them.
+     */
+    private static void golemKeepsToItsLand(GameTestHelper helper) {
+        claim(helper, -20, -20, 8, 30, ME);
+        claim(helper, 9, -20, 30, 30, NEIGHBOUR);
+        TinChestBlockEntity drop = chest(helper, 5, 1, 1, false, null);
+        drop.setItem(0, new ItemStack(Items.IRON_INGOT, 64));
+        drop.setItem(1, new ItemStack(Items.DIRT, 16));
+        TinChestBlockEntity iron = chest(helper, 3, 1, 8, false, Items.IRON_INGOT);
+        TinChestBlockEntity gold = chest(helper, 1, 1, 8, false, Items.GOLD_INGOT);
+        TinChestBlockEntity theirIron = chest(helper, 10, 1, 3, false, Items.IRON_INGOT);
+        TinChestBlockEntity theirDirt = chest(helper, 12, 1, 8, true, Items.DIRT);
+        TinChestBlockEntity theirDrop = chest(helper, 13, 1, 1, false, null);
+        theirDrop.setItem(0, new ItemStack(Items.GOLD_INGOT, 10));
+        TinGolem golem = dock(helper, 1, 1, 1);
+        power(helper, 1, 1, 0);
+        long start = helper.getTick();
+        helper.onEachTick(() -> {
+            check(helper, count(theirIron, Items.IRON_INGOT) == 0, "iron went into a chest on my neighbour's land");
+            check(helper, count(theirDirt, Items.DIRT) == 0, "dirt went into a chest on my neighbour's land");
+            check(helper, count(theirDrop, Items.GOLD_INGOT) == 10, "the golem took gold from my neighbour's chest");
+        });
+        helper.succeedWhen(() -> {
+            check(helper, count(iron, Items.IRON_INGOT) == 64, "my iron chest holds " + count(iron, Items.IRON_INGOT) + " iron");
+            check(helper, !golem.hasCargo(), "the golem is still carrying something");
+            check(helper, helper.getTick() - start > 300, "giving the golem time to make a mistake");
+            check(helper, count(drop, Items.DIRT) == 16 && count(gold, Items.GOLD_INGOT) == 0, "dirt left or gold arrived");
+            release(helper);
+        });
+    }
+
+    /** A retrieval block on my land lists only my wireless chests: not my neighbour's, nor one in the wilderness. */
+    private static void retrievalKeepsToItsLand(GameTestHelper helper) {
+        claim(helper, -20, -20, 5, 5, ME);
+        claim(helper, 6, -20, 30, 5, NEIGHBOUR);
+        TinChestBlockEntity mine = chest(helper, 3, 1, 3, true, null);
+        mine.setItem(0, new ItemStack(Items.IRON_INGOT, 10));
+        TinChestBlockEntity theirs = chest(helper, 9, 1, 3, true, null);
+        theirs.setItem(0, new ItemStack(Items.DIAMOND, 10));
+        TinChestBlockEntity wild = chest(helper, 3, 1, 9, true, null);
+        wild.setItem(0, new ItemStack(Items.EMERALD, 10));
+        RetrievalBlockEntity retrieval = retrieval(helper, 1, 1, 1, new ItemStack(Items.COAL));
+        retrieval.setItem(RetrievalBlockEntity.CARD, new ItemStack(Content.RANGE_CARD_3.get()));
+        RetrievalBlockEntity theirRetrieval = retrieval(helper, 11, 1, 1, new ItemStack(Items.COAL));
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.snapTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(MARGIN + 1.5, 1, MARGIN + 2.5)));
+        helper.runAfterDelay(5, () -> {
+            List<TinChestBlockEntity> chests = retrieval.chests();
+            check(helper, chests.size() == 1 && chests.getFirst() == mine, "my retrieval block lists " + chests.size() + " chests, not just mine");
+            List<TinChestBlockEntity> theirChests = theirRetrieval.chests();
+            check(helper, theirChests.size() == 1 && theirChests.getFirst() == theirs, "my neighbour's retrieval block lists " + theirChests.size() + " chests, not just theirs");
+            RetrievalMenu menu = new RetrievalMenu(1, player.getInventory(), retrieval);
+            menu.take(player, new ItemStack(Items.DIAMOND), RetrievalMenu.LEFT);
+            check(helper, menu.getCarried().isEmpty() && count(theirs, Items.DIAMOND) == 10, "my retrieval block handed out my neighbour's diamonds");
+            menu.take(player, new ItemStack(Items.EMERALD), RetrievalMenu.LEFT);
+            check(helper, menu.getCarried().isEmpty() && count(wild, Items.EMERALD) == 10, "my retrieval block handed out emeralds from the wilderness");
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            release(helper);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * Range Card IV lists every wireless chest on my land, outposts far away included, and burns coal 1.5 times as
+     * fast. Once the outpost's chunk unloads, its chest is still listed as last seen, and taking from it loads it.
+     */
+    private static void cardFourReachesOutposts(GameTestHelper helper) {
+        claim(helper, -20, -20, 10, 10, ME);
+        TinChestBlockEntity home = chest(helper, 3, 1, 3, true, null);
+        home.setItem(0, new ItemStack(Items.IRON_INGOT, 5));
+        chest(helper, 20, 1, 3, true, null).setItem(0, new ItemStack(Items.EMERALD, 3)); // wilderness, in reach of card III
+        ServerLevel level = helper.getLevel();
+        BlockPos far = helper.absolutePos(at(1, 1, 1)).offset(3000, 0, 0);
+        claimAbsolute(helper, far.offset(-8, 0, -8), far.offset(8, 0, 8), ME);
+        level.setBlockAndUpdate(far.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(far, Content.WIRELESS_TIN_CHEST.get().defaultBlockState());
+        ((TinChestBlockEntity) level.getBlockEntity(far)).setItem(0, new ItemStack(Items.ENDER_PEARL, 16));
+        ((TinChestBlockEntity) level.getBlockEntity(far)).setItem(1, new ItemStack(Items.ENDER_PEARL, 4));
+        RetrievalBlockEntity retrieval = retrieval(helper, 1, 1, 1, new ItemStack(Items.COAL, 2));
+        retrieval.setItem(RetrievalBlockEntity.CARD, new ItemStack(Content.RANGE_CARD_4.get()));
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.snapTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(MARGIN + 1.5, 1, MARGIN + 2.5)));
+        helper.runAfterDelay(5, () -> {
+            check(helper, retrieval.range() == RetrievalBlockEntity.DOMAIN, "card IV reach is " + retrieval.range());
+            int hour = Config.COAL_MINUTES.get() * 1200;
+            check(helper, retrieval.burnTotal() == Math.round(hour / RetrievalBlockEntity.DOMAIN_BURN), "with card IV one coal burns " + retrieval.burnTotal() + " ticks");
+            List<TinChestBlockEntity> chests = retrieval.chests();
+            check(helper, chests.contains(home), "card IV does not list the chest at home");
+            check(helper, chests.stream().noneMatch(c -> c.getItem(0).is(Items.EMERALD)), "card IV lists a chest in the wilderness");
+        });
+        // Wait for the outpost's chunk to unload (nothing keeps it loaded), then look and take once.
+        boolean[] done = {false};
+        helper.onEachTick(() -> {
+            if (done[0] || helper.getTick() <= 5 || level.isLoaded(far)) return;
+            done[0] = true;
+            var remote = retrieval.remoteChests();
+            check(helper, remote.size() == 1 && remote.getFirst().pos().equals(far), "card IV lists " + remote.size() + " unloaded chests");
+            int seen = remote.getFirst().items().stream().filter(s -> s.is(Items.ENDER_PEARL)).mapToInt(ItemStack::getCount).sum();
+            check(helper, seen == 20, "the outpost chest was last seen holding " + seen + " pearls");
+            RetrievalMenu menu = new RetrievalMenu(1, player.getInventory(), retrieval);
+            menu.take(player, new ItemStack(Items.ENDER_PEARL), RetrievalMenu.LEFT);
+            check(helper, menu.getCarried().is(Items.ENDER_PEARL) && menu.getCarried().getCount() == 16, "taking from the outpost picked up " + menu.getCarried());
+            check(helper, level.getBlockEntity(far) instanceof TinChestBlockEntity c && count(c, Items.ENDER_PEARL) == 4, "the outpost chest did not give up its pearls");
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            release(helper);
+            helper.succeed();
+        });
     }
 
     /** The body of every test, by name. */

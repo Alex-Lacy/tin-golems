@@ -1,6 +1,7 @@
 package io.github.alexlacy.tingolems.retrieval;
 
 import io.github.alexlacy.tingolems.Config;
+import io.github.alexlacy.tingolems.domain.Domain;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -27,8 +28,17 @@ public class RangeCardItem extends Item {
         return stack.getItem() instanceof RangeCardItem card ? card.tier : 0;
     }
 
+    /** Range Card IV: reaches the owner's whole domain, home territory and outposts. Only with Dominion. */
+    public static final int DOMAIN_TIER = 4;
+
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> lines, TooltipFlag flag) {
+        if (tier == DOMAIN_TIER) {
+            lines.accept(Component.translatable("item.tingolems.range_card.domain").withStyle(ChatFormatting.GRAY));
+            lines.accept(Component.translatable("item.tingolems.range_card.domain_fuel").withStyle(ChatFormatting.GRAY));
+            if (!Domain.present()) lines.accept(Component.translatable("item.tingolems.range_card.needs_dominion").withStyle(ChatFormatting.RED));
+            return;
+        }
         int range;
         try {
             range = Config.range(tier);

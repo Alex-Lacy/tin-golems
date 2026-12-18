@@ -150,6 +150,7 @@ public class TinChestBlockEntity extends ChestBlockEntity {
 
     @Override
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (level instanceof ServerLevel server) WirelessIndex.of(server).forget(pos);
         if (!label.isEmpty() && level != null) {
             // A pair's label stays with the half that is left; a single chest drops it.
             TinChestBlockEntity other = null;
@@ -192,7 +193,17 @@ public class TinChestBlockEntity extends ChestBlockEntity {
     @Override
     public void onLoad() {
         super.onLoad();
-        if (level instanceof ServerLevel server) ChestIndex.of(server).add(this);
+        if (level instanceof ServerLevel server) {
+            ChestIndex.of(server).add(this);
+            if (wireless()) WirelessIndex.of(server).record(this);
+        }
+    }
+
+    /** A wireless chest's contents are remembered as its chunk unloads, for Range Card IV (see {@link WirelessIndex}). */
+    @Override
+    public void onChunkUnloaded() {
+        if (level instanceof ServerLevel server && wireless()) WirelessIndex.of(server).record(this);
+        super.onChunkUnloaded();
     }
 
     @Override

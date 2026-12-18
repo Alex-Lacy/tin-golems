@@ -3,6 +3,7 @@ package io.github.alexlacy.tingolems.golem;
 import io.github.alexlacy.tingolems.Config;
 import io.github.alexlacy.tingolems.Content;
 import io.github.alexlacy.tingolems.chest.ChestIndex;
+import io.github.alexlacy.tingolems.domain.Domain;
 import io.github.alexlacy.tingolems.chest.TinChestBlock;
 import io.github.alexlacy.tingolems.chest.TinChestBlockEntity;
 import java.util.ArrayList;
@@ -210,12 +211,19 @@ final class GolemJob {
         }
     }
 
+    /**
+     * The chest at pos as the golem sees it, or null if it can't use it. With Dominion, only chests on the land of its
+     * dock's owner: checked when planning a round and again at every chest, so a cell lost mid-round stops at once.
+     */
     private @Nullable Spot spot(ServerLevel level, BlockPos pos) {
         if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof TinChestBlockEntity chest)) return null;
+        BlockPos home = golem.home();
+        if (home == null || !Domain.sameDomain(level, home, pos)) return null;
         BlockState state = chest.getBlockState();
         if (!(state.getBlock() instanceof TinChestBlock)) return null;
         BlockPos partner = TinChestBlock.partner(state, pos);
         if (partner != null && !(level.isLoaded(partner) && level.getBlockEntity(partner) instanceof TinChestBlockEntity)) partner = null;
+        if (partner != null && !Domain.sameDomain(level, home, partner)) return null; // a pair astride a border
         Container storage = TinChestBlock.storage(level, pos);
         if (storage == null) return null;
         BlockPos key = partner != null && partner.compareTo(pos) < 0 ? partner : pos;

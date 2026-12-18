@@ -2,6 +2,7 @@ package io.github.alexlacy.tingolems.retrieval;
 
 import io.github.alexlacy.tingolems.Content;
 import io.github.alexlacy.tingolems.chest.TinChestBlockEntity;
+import io.github.alexlacy.tingolems.chest.WirelessIndex;
 import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
@@ -131,22 +132,25 @@ public class RetrievalMenu extends AbstractContainerMenu {
         if (++sinceRefresh < REFRESH_TICKS) return;
         sinceRefresh = 0;
         List<TinChestBlockEntity> inReach = retrieval.chests();
-        List<Entry> now = snapshot(inReach);
+        List<WirelessIndex.Entry> remote = retrieval.remoteChests();
+        List<Entry> now = snapshot(inReach, remote);
         int nowRange = retrieval.range();
+        int count = inReach.size() + remote.size();
         boolean litChanged = (burn > 0) != retrieval.lit();
-        if (sent && !litChanged && sinceStatus < STATUS_TICKS && nowRange == range && inReach.size() == chests && same(now, entries)) return;
+        if (sent && !litChanged && sinceStatus < STATUS_TICKS && nowRange == range && count == chests && same(now, entries)) return;
         entries = now;
         burn = retrieval.burn();
         burnTotal = retrieval.burnTotal();
         range = nowRange;
-        chests = inReach.size();
+        chests = count;
         sinceStatus = 0;
         sent = true;
         if (serverPlayer.connection.hasChannel(RetrievalPayloads.Contents.TYPE))
             PacketDistributor.sendToPlayer(serverPlayer, new RetrievalPayloads.Contents(containerId, entries, burn, burnTotal, range, chests));
     }
 
-    private static List<Entry> snapshot(List<TinChestBlockEntity> chests) {
+    /** What the chests hold between them: the loaded ones as they are, the rest (Range Card IV) as last seen. */
+    private static List<Entry> snapshot(List<TinChestBlockEntity> chests, List<WirelessIndex.Entry> remote) {
         Object2LongLinkedOpenCustomHashMap<ItemStack> totals = new Object2LongLinkedOpenCustomHashMap<>(ItemStackLinkedSet.TYPE_AND_TAG);
         for (TinChestBlockEntity chest : chests) {
             for (int slot = 0; slot < chest.getContainerSize(); slot++) {
@@ -154,6 +158,7 @@ public class RetrievalMenu extends AbstractContainerMenu {
                 if (!stack.isEmpty()) totals.addTo(stack, stack.getCount());
             }
         }
+        for (WirelessIndex.Entry e : remote) for (ItemStack stack : e.items()) if (!stack.isEmpty()) totals.addTo(stack, stack.getCount());
         List<Entry> out = new ArrayList<>(totals.size());
         for (Object2LongMap.Entry<ItemStack> e : totals.object2LongEntrySet()) out.add(new Entry(e.getKey().copyWithCount(1), e.getLongValue()));
         return out;
@@ -172,11 +177,25 @@ public class RetrievalMenu extends AbstractContainerMenu {
      */
     public void take(ServerPlayer player, ItemStack wanted, int mode) {
         if (retrieval == null || wanted.isEmpty() || !retrieval.lit() || !stillValid(player)) return;
-        List<TinChestBlockEntity> inReach = retrieval.chests();
+        List<TinChestBlockEntity> inReach = new ArrayList<>(retrieval.chests());
         long available = 0;
         for (TinChestBlockEntity chest : inReach)
             for (int slot = 0; slot < chest.getContainerSize(); slot++)
                 if (ItemStack.isSameItemSameComponents(chest.getItem(slot), wanted)) available += chest.getItem(slot).getCount();
+        // Range Card IV: chests in unloaded chunks that held this when last seen, loaded briefly to take from.
+        List<WirelessIndex.Entry> remote = retrieval.remoteChests();
+        for (WirelessIndex.Entry e : remote) {
+            boolean has = false;
+            for (ItemStack stack : e.items()) if (ItemStack.isSameItemSameComponents(stack, wanted)) has = true;
+            if (has) {
+                TinChestBlockEntity chest = loadBriefly(player.level(), e.pos());
+                if (chest != null && chest.wireless()) {
+                    inReach.add(chest);
+                    for (int slot = 0; slot < chest.getContainerSize(); slot++)
+                        if (ItemStack.isSameItemSameComponents(chest.getItem(slot), wanted)) available += chest.getItem(slot).getCount();
+                }
+            }
+        }
         if (available <= 0) return;
         int max = wanted.getMaxStackSize();
         ItemStack carried = getCarried();
@@ -224,6 +243,19 @@ public class RetrievalMenu extends AbstractContainerMenu {
         level.playSound(null, at, Content.RETRIEVAL_TAKE.get(), SoundSource.BLOCKS, 0.5F, 0.95F + level.getRandom().nextFloat() * 0.15F);
         sinceRefresh = REFRESH_TICKS; // show the new totals on the next tick
         broadcastChanges();
+    }
+
+    /**
+     * Loads the chunk of a chest for a moment, with a short ticket that runs out by itself (nothing stays loaded), and
+     * returns the chest there; null if it's gone.
+     */
+    private static @Nullable TinChestBlockEntity loadBriefly(ServerLevel level, net.minecraft.core.BlockPos pos) {
+        net.minecraft.world.level.ChunkPos chunk = net.minecraft.world.level.ChunkPos.containing(pos);
+        level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PORTAL, chunk, 1);
+        level.getChunk(chunk.x(), chunk.z());
+        if (level.getBlockEntity(pos) instanceof TinChestBlockEntity chest) return chest;
+        WirelessIndex.of(level).forget(pos); // broken while away
+        return null;
     }
 
     /** How many more of this item the player's main inventory can take. */
