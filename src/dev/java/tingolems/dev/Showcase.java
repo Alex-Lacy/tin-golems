@@ -343,6 +343,18 @@ public final class Showcase {
         use(new BlockPos(10, G, 0));
         shot("gui_chest_2_pair");
         client(4, Showcase::close);
+        // Range card IV on claimed land, for the longest status line the retrieval screen has.
+        server(10, s -> {
+            ServerPlayer player = player(s);
+            dominion.api.DominionApi.testClaim(Showcase.class, s.overworld(), new BlockPos(-20, G - 5, z - 20), new BlockPos(30, G + 20, z + 30), player.getUUID(), 2000);
+            ((RetrievalBlockEntity) s.overworld().getBlockEntity(new BlockPos(1, G, z))).setItem(RetrievalBlockEntity.CARD, new ItemStack(Content.RANGE_CARD_4.get()));
+            player.teleportTo(s.overworld(), 2.5, G, z + 3.5, Set.of(), 180, 20, true);
+        });
+        client(30, () -> {});
+        use(new BlockPos(1, G, z));
+        shot("gui_retrieval_5_domain");
+        client(4, Showcase::close);
+        server(4, s -> dominion.api.DominionApi.testRelease(Showcase.class));
     }
 
     // ----- steps -----

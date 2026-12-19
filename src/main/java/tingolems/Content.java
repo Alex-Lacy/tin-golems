@@ -10,6 +10,7 @@ import tingolems.retrieval.RangeCardItem;
 import tingolems.retrieval.RetrievalBlock;
 import tingolems.retrieval.RetrievalBlockEntity;
 import tingolems.retrieval.RetrievalMenu;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
@@ -21,11 +22,20 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.level.block.DoubleBlockCombiner;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.transfer.CombinedResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+import net.neoforged.neoforge.transfer.item.WorldlyContainerWrapper;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -140,7 +150,41 @@ public final class Content {
 
     private Content() {}
 
+    /** A tin chest as other mods see it: one inventory for a single chest, both halves together for a pair. */
+    private static final DoubleBlockCombiner.Combiner<ChestBlockEntity, ResourceHandler<ItemResource>> CHEST_ITEMS = new DoubleBlockCombiner.Combiner<>() {
+        @Override
+        public ResourceHandler<ItemResource> acceptDouble(ChestBlockEntity first, ChestBlockEntity second) {
+            return new CombinedResourceHandler<>(VanillaContainerWrapper.of(first), VanillaContainerWrapper.of(second));
+        }
+
+        @Override
+        public ResourceHandler<ItemResource> acceptSingle(ChestBlockEntity chest) {
+            return VanillaContainerWrapper.of(chest);
+        }
+
+        @Override
+        public ResourceHandler<ItemResource> acceptNone() {
+            return null;
+        }
+    };
+
+    /**
+     * NeoForge only tells other mods about the inventories of vanilla blocks, so pipes, sorters and inventory tools
+     * would not see ours without this. Tin chests answer like vanilla chests do. The retrieval block answers with its
+     * fuel slot only, under the same rules a hopper gets.
+     */
+    private static void capabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlock(Capabilities.Item.BLOCK,
+                (level, pos, state, _, _) -> ((TinChestBlock) state.getBlock()).combine(state, level, pos, true).apply(CHEST_ITEMS),
+                TIN_CHEST.get(), WIRELESS_TIN_CHEST.get());
+        // Asked without a side, a sided inventory would hand out every slot, the range card included. All sides of the
+        // retrieval block follow the same rules, so answer as one of them.
+        event.registerBlockEntity(Capabilities.Item.BLOCK, RETRIEVAL_BE.get(),
+                (retrieval, side) -> new WorldlyContainerWrapper(retrieval, side == null ? Direction.DOWN : side));
+    }
+
     public static void register(IEventBus modBus) {
+        modBus.addListener(Content::capabilities);
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);

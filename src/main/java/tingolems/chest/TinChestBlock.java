@@ -65,7 +65,7 @@ public class TinChestBlock extends ChestBlock {
                     @Override
                     public @Nullable AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
                         if (a.canOpen(player) && b.canOpen(player))
-                            return new TinChestMenu(Content.TIN_CHEST_DOUBLE_MENU.get(), id, inventory, both, new LabelContainer(a), TinChestMenu.DOUBLE_ROWS);
+                            return new TinChestMenu(Content.TIN_CHEST_DOUBLE_MENU.get(), id, inventory, both, TinChestMenu.DOUBLE_ROWS);
                         if (!player.isSpectator()) {
                             Direction side = ChestBlock.getConnectedDirection(a.getBlockState());
                             Vec3 between = Vec3.atCenterOf(a.getBlockPos()).add(side.getStepX() / 2.0, 0.0, side.getStepZ() / 2.0);
@@ -102,6 +102,7 @@ public class TinChestBlock extends ChestBlock {
             if (level instanceof ServerLevel) {
                 ItemStack label = chest.takeLabel();
                 player.getInventory().placeItemBackInInventory(label, net.minecraft.util.Prediction.SERVER_ONLY);
+                player.sendOverlayMessage(Component.translatable("message.tingolems.label.removed"));
             }
             return InteractionResult.SUCCESS;
         }
@@ -125,6 +126,7 @@ public class TinChestBlock extends ChestBlock {
             chest.setLabel(held.copyWithCount(1));
             if (!player.hasInfiniteMaterials()) held.shrink(1);
             if (!old.isEmpty()) player.getInventory().placeItemBackInInventory(old, net.minecraft.util.Prediction.SERVER_ONLY);
+            player.sendOverlayMessage(Component.translatable("message.tingolems.label.set", chest.label().getItemName()));
         }
         event.setCancellationResult(InteractionResult.SUCCESS);
         event.setCanceled(true);

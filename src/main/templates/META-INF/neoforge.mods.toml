@@ -8,6 +8,10 @@ description='''
 Tin Golems, a storage mod. Drop items into an unlabeled tin chest, tin golems sort them into chests labeled for each item, and a retrieval block hands everything back from one place.
 '''
 
+# One small patch, so copper golems deliver to tin chests (see tingolems.mixin).
+[[mixins]]
+config="${mod_id}.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

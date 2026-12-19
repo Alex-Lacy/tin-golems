@@ -456,19 +456,10 @@ def chest_screens():
         img = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
         inventory_y = 18 + rows * 18 + 13
         height = inventory_y + 83
-        tab(img, 227, 14, 260, 52, "right")
         panel(img, 0, 0, 230, height)
-        fill(img, (227, 17, 230, 49), PANEL)       # open the join between panel and tab
         grid(img, 8, 18, 12, rows)
         grid(img, 35, inventory_y, 9, 3)
         grid(img, 35, inventory_y + 58, 9, 1)
-        # The label slot wears a tin frame so it reads as the chest's frame, not as storage.
-        fill(img, (235, 21, 257, 45), TIN[2])
-        fill(img, (236, 22, 256, 44), TIN[4])
-        for i in range(236, 256):
-            img.putpixel((i, 22), TIN[6] + (255,))
-            img.putpixel((i, 43), TIN[2] + (255,))
-        slot(img, 237, 23)
         save(img, f"gui/container/{name}.png")
 
 
@@ -512,15 +503,6 @@ def sprites():
             img.putpixel((x, y), (shade, shade, shade, 255))
         save(img, name)
 
-    # An empty item frame.
-    pts = []
-    for i in range(2, 14):
-        for j in range(2, 14):
-            if i in (2, 13) or j in (2, 13):
-                pts.append((i, j, 104))
-            elif i in (3, 12) or j in (3, 12):
-                pts.append((i, j, 120))
-    ghost(pts, "gui/sprites/container/tin_chest/empty_label.png")
     # A lump of coal.
     pts = []
     for y in range(4, 13):

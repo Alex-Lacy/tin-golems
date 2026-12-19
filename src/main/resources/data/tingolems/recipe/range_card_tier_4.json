@@ -1,7 +1,16 @@
 {
   "neoforge:conditions": [
-    {"type": "neoforge:mod_loaded", "modid": "dominion"},
-    {"type": "neoforge:not", "value": {"type": "neoforge:tag_empty", "tag": "c:storage_blocks/tin"}}
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "dominion"
+    },
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:tag_empty",
+        "tag": "c:storage_blocks/tin"
+      }
+    }
   ],
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
@@ -9,12 +18,13 @@
     "T": "#c:storage_blocks/tin",
     "N": "minecraft:nether_star",
     "D": "minecraft:diamond_block",
-    "C": "tingolems:range_card_tier_3"
+    "C": "tingolems:range_card_tier_3",
+    "E": "minecraft:ender_eye"
   },
   "pattern": [
-    "TNT",
+    "TET",
     "DCD",
-    "T T"
+    "TNT"
   ],
   "result": {
     "id": "tingolems:range_card_tier_4"

@@ -39,6 +39,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -47,6 +52,10 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -75,6 +84,8 @@ public final class TinGolemsGameTests {
         Holder<TestEnvironmentDefinition<?>> env = event.registerEnvironment(TinGolems.id("default"));
         add(event, env, "chest_holds_more_and_labels", 20, TinGolemsGameTests::chestHoldsMoreAndLabels);
         add(event, env, "pair_shares_one_label", 20, TinGolemsGameTests::pairSharesOneLabel);
+        add(event, env, "frame_is_labeled_by_sneak_click", 20, TinGolemsGameTests::frameClicks);
+        add(event, env, "copper_golem_delivers_by_label", 1600, TinGolemsGameTests::copperGolemDelivers);
         add(event, env, "tin_and_wireless_do_not_pair", 20, TinGolemsGameTests::kindsDoNotPair);
         add(event, env, "broken_chest_gives_label_back", 20, TinGolemsGameTests::brokenChestGivesLabelBack);
         add(event, env, "golem_sorts_into_labeled_chests", 1200, TinGolemsGameTests::golemSorts);
@@ -171,6 +182,11 @@ public final class TinGolemsGameTests {
         check(helper, !chest.accepts(new ItemStack(Items.GOLD_INGOT)), "an iron-labeled chest accepts gold");
         ItemStack back = chest.takeLabel();
         check(helper, back.is(Items.IRON_INGOT) && back.getCount() == 1 && !chest.isLabeled(), "taking the label did not give it back");
+        // Other mods find inventories through this, not through the block entity.
+        ResourceHandler<ItemResource> items = helper.getLevel().getCapability(Capabilities.Item.BLOCK, chest.getBlockPos(), null);
+        check(helper, items != null && items.size() == 36, "other mods do not see a tin chest as a 36-slot inventory");
+        chest.setItem(5, new ItemStack(Items.REDSTONE, 7));
+        check(helper, items.getResource(5).is(Items.REDSTONE) && items.getAmountAsLong(5) == 7, "other mods do not see what a tin chest holds");
         helper.succeed();
     }
 
@@ -183,10 +199,82 @@ public final class TinGolemsGameTests {
                 helper.getBlockEntity(at(2, 1, 1), TinChestBlockEntity.class), helper.getBlockEntity(at(1, 1, 1), TinChestBlockEntity.class)};
     }
 
+    /** A sneaking right-click at a point of a chest's front face, given in sixteenths from the face's left edge as the player sees it. */
+    private static boolean clickFront(GameTestHelper helper, Player player, BlockPos relative, double across, double up) {
+        BlockPos pos = helper.absolutePos(relative);
+        BlockState state = helper.getLevel().getBlockState(pos);
+        Direction facing = state.getValue(ChestBlock.FACING), right = facing.getCounterClockWise();
+        Vec3 centre = Vec3.atCenterOf(pos);
+        Vec3 hit = new Vec3(centre.x + facing.getStepX() * 0.5 + right.getStepX() * (across / 16 - 0.5), pos.getY() + up / 16,
+                centre.z + facing.getStepZ() * 0.5 + right.getStepZ() * (across / 16 - 0.5));
+        var event = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, pos, new BlockHitResult(hit, facing, pos, false));
+        TinChestBlock.onRightClickBlock(event);
+        return event.isCanceled();
+    }
+
+    /** The frame is the only way to label a chest: sneak and right-click it with an item, or empty-handed to clear it. */
+    private static void frameClicks(GameTestHelper helper) {
+        TinChestBlockEntity single = chest(helper, 6, 1, 1, false, null);
+        TinChestBlockEntity[] pair = pair(helper, true);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 5));
+
+        check(helper, !clickFront(helper, player, at(6, 1, 1), 8, 5), "a click without sneaking labeled the chest");
+        player.setShiftKeyDown(true);
+        check(helper, !clickFront(helper, player, at(6, 1, 1), 2, 5), "a click beside the frame labeled the chest");
+        check(helper, !clickFront(helper, player, at(6, 1, 1), 8, 12), "a click on the lid labeled the chest");
+        check(helper, !single.isLabeled(), "the chest was labeled by a click that missed the frame");
+        check(helper, clickFront(helper, player, at(6, 1, 1), 8, 5), "a sneak-click on the frame did nothing");
+        check(helper, single.label().is(Items.DIAMOND) && single.label().getCount() == 1, "the frame holds " + single.label());
+        check(helper, player.getMainHandItem().getCount() == 4, "labeling took " + (5 - player.getMainHandItem().getCount()) + " items, not one");
+        check(helper, !clickFront(helper, player, at(6, 1, 1), 8, 5), "labeling twice with the same item took another");
+
+        // A pair's frame straddles the seam: the half of it on each chest counts, the outer halves of the fronts do not.
+        BlockPos left = at(2, 1, 1), rightHalf = at(1, 1, 1);
+        check(helper, !clickFront(helper, player, left, 8, 5) && !clickFront(helper, player, rightHalf, 8, 5), "the middle of one half of a pair counted as its frame");
+        boolean leftSeamIsLow = helper.getLevel().getBlockState(helper.absolutePos(left)).getValue(ChestBlock.TYPE) == ChestType.LEFT;
+        check(helper, clickFront(helper, player, left, leftSeamIsLow ? 2 : 14, 5), "the frame's half on the left chest did nothing");
+        check(helper, pair[0].label().is(Items.DIAMOND) && pair[1].label().is(Items.DIAMOND), "the pair is not labeled on both halves");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD));
+        check(helper, clickFront(helper, player, rightHalf, leftSeamIsLow ? 14 : 2, 5), "the frame's half on the right chest did nothing");
+        check(helper, pair[0].label().is(Items.EMERALD), "a new label did not replace the old one");
+        check(helper, player.getInventory().countItem(Items.DIAMOND) == 1, "the old label did not come back");
+
+        // Empty-handed, a sneak-click takes the label out again.
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        int before = player.getInventory().countItem(Items.DIAMOND);
+        BlockPos pos = helper.absolutePos(at(6, 1, 1));
+        BlockState state = helper.getLevel().getBlockState(pos);
+        Direction facing = state.getValue(ChestBlock.FACING);
+        Vec3 hit = Vec3.atCenterOf(pos).add(facing.getStepX() * 0.5, -0.5 + 5 / 16.0, facing.getStepZ() * 0.5);
+        state.useWithoutItem(helper.getLevel(), player, new BlockHitResult(hit, facing, pos, false));
+        check(helper, !single.isLabeled(), "an empty-handed sneak-click left the label in");
+        check(helper, player.getInventory().countItem(Items.DIAMOND) == before + 1, "the label did not come back to the player");
+        helper.succeed();
+    }
+
+    /** Copper golems deliver to tin chests, and a label counts for them too. */
+    private static void copperGolemDelivers(GameTestHelper helper) {
+        BlockPos from = at(2, 1, 2);
+        helper.setBlock(from, Blocks.COPPER_CHEST.weathering().unaffected().defaultBlockState());
+        helper.getBlockEntity(from, net.minecraft.world.level.block.entity.ChestBlockEntity.class).setItem(0, new ItemStack(Items.DIAMOND, 16));
+        TinChestBlockEntity emeralds = chest(helper, 5, 1, 2, false, Items.EMERALD);   // nearer, empty, and not for diamonds
+        TinChestBlockEntity diamonds = chest(helper, 10, 1, 8, true, Items.DIAMOND);
+        helper.spawn(EntityTypes.COPPER_GOLEM, at(3, 1, 4));
+        helper.succeedWhen(() -> {
+            check(helper, count(emeralds, Items.DIAMOND) == 0, "the copper golem put diamonds in the emerald chest");
+            check(helper, count(diamonds, Items.DIAMOND) == 16, "the diamond chest holds " + count(diamonds, Items.DIAMOND) + " diamonds");
+        });
+    }
+
     private static void pairSharesOneLabel(GameTestHelper helper) {
         TinChestBlockEntity[] pair = pair(helper, false);
         Container storage = TinChestBlock.storage(helper.getLevel(), pair[0].getBlockPos());
         check(helper, storage != null && storage.getContainerSize() == 72, "a pair does not hold 72 stacks");
+        for (TinChestBlockEntity half : pair) {
+            ResourceHandler<ItemResource> items = helper.getLevel().getCapability(Capabilities.Item.BLOCK, half.getBlockPos(), Direction.UP);
+            check(helper, items != null && items.size() == 72, "other mods do not see a pair as one 72-slot inventory");
+        }
         pair[0].setLabel(new ItemStack(Items.COAL));
         check(helper, pair[1].label().is(Items.COAL), "the other half does not show the label");
         pair[1].setLabel(new ItemStack(Items.DIAMOND));
@@ -497,6 +585,17 @@ public final class TinGolemsGameTests {
                 check(helper, !retrieval.canTakeItemThroughFace(slot, new ItemStack(Items.COAL), side), "fuel can be piped out from " + side);
             }
         }
+        // What other mods get is the fuel slot alone, with or without a side, so nothing can pull the range card out.
+        retrieval.setItem(RetrievalBlockEntity.CARD, new ItemStack(Content.RANGE_CARD_1.get()));
+        ResourceHandler<ItemResource> items = helper.getLevel().getCapability(Capabilities.Item.BLOCK, retrieval.getBlockPos(), null);
+        check(helper, items != null && items.size() == 1, "other mods see more of the retrieval block than its fuel slot");
+        try (Transaction transaction = Transaction.openRoot()) {
+            check(helper, items.insert(0, ItemResource.of(Items.IRON_INGOT), 1, transaction) == 0, "another mod can put iron in the fuel slot");
+            check(helper, items.insert(0, ItemResource.of(Items.COAL), 3, transaction) == 3, "another mod cannot fuel the retrieval block");
+            check(helper, items.extract(0, ItemResource.of(Items.COAL), 1, transaction) == 0, "another mod can take the fuel out");
+            transaction.commit();
+        }
+        check(helper, retrieval.getItem(RetrievalBlockEntity.FUEL).getCount() == 3, "fuel from another mod did not arrive");
         helper.succeed();
     }
 

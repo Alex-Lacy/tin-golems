@@ -1,6 +1,7 @@
 package tingolems.chest;
 
 import tingolems.Content;
+import tingolems.mixin.CompoundContainerAccessor;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -87,7 +88,7 @@ public class TinChestBlockEntity extends ChestBlockEntity {
 
     @Override
     protected AbstractContainerMenu createMenu(int id, Inventory inventory) {
-        return new TinChestMenu(Content.TIN_CHEST_MENU.get(), id, inventory, this, new LabelContainer(this), TinChestMenu.SINGLE_ROWS);
+        return new TinChestMenu(Content.TIN_CHEST_MENU.get(), id, inventory, this, TinChestMenu.SINGLE_ROWS);
     }
 
     // ----- label -----
@@ -99,6 +100,12 @@ public class TinChestBlockEntity extends ChestBlockEntity {
         if (!(state.getBlock() instanceof TinChestBlock) || state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) return null;
         BlockPos other = ChestBlock.getConnectedBlockPos(worldPosition, state);
         return level.isLoaded(other) && level.getBlockEntity(other) instanceof TinChestBlockEntity chest ? chest : null;
+    }
+
+    /** The tin chest behind a storage, whether that is one chest or the two halves of a pair together. Null for anything else. */
+    public static @Nullable TinChestBlockEntity of(Container storage) {
+        if (storage instanceof TinChestBlockEntity chest) return chest;
+        return storage instanceof CompoundContainer && ((CompoundContainerAccessor) storage).tingolems$first() instanceof TinChestBlockEntity chest ? chest : null;
     }
 
     /** What this chest is labeled for: its own label, or its other half's. Empty for a drop-off chest. */
