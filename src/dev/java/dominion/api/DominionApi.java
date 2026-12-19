@@ -19,9 +19,7 @@ import net.minecraft.world.phys.AABB;
  * behaves as without Dominion.
  *
  * <p>The methods Tin Golems calls match Dominion's {@code DominionApi} version 1: {@link #rulesApply},
- * {@link #ownerAt}, {@link #mayBreak}, and the later additions {@link #claimsLive} and {@link #mayUse}. Like
- * Dominion's, {@code rulesApply} is true in any overworld, also one with no claims in it, so the tests would notice if
- * Tin Golems went by it where it should go by {@code claimsLive}. The {@code test*} methods are for the game tests.
+ * {@link #ownerAt}, {@link #mayBreak} and {@link #mayUse}. The {@code test*} methods are for the game tests.
  */
 public final class DominionApi {
     private DominionApi() {}
@@ -44,10 +42,6 @@ public final class DominionApi {
     }
 
     public static boolean rulesApply(LevelAccessor level) {
-        return overworld(level);
-    }
-
-    public static boolean claimsLive(LevelAccessor level) {
         if (!overworld(level)) return false;
         long now = now(level);
         for (List<Claim> claims : CLAIMS.values()) for (Claim c : claims) if (c.until() > now) return true;
@@ -62,7 +56,7 @@ public final class DominionApi {
 
     /** The owner and anyone the owner trusts; nobody in the wilderness; anyone where claims aren't live. */
     public static boolean mayBreak(LevelAccessor level, BlockPos pos, UUID player) {
-        if (!claimsLive(level)) return true;
+        if (!rulesApply(level)) return true;
         Optional<UUID> owner = ownerAt(level, pos);
         return owner.isPresent() && (owner.get().equals(player) || trusted(owner.get(), player));
     }

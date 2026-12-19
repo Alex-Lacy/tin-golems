@@ -34,12 +34,11 @@ public final class Domain {
     private static volatile String[] API_CLASSES = DOMINION;
 
     /**
-     * Dominion's answers. The first two are in every version 1; the rest are looked up by name and used when there:
-     * {@code claimsLive} (whether this world is a Dominion world at all), {@code mayUse} (may this player use this
-     * block), {@code mayBreak} (may this player break this block).
+     * Dominion's answers. The first two are in every version 1; the others are looked up by name and used when there:
+     * {@code mayUse} (may this player use this block, added after version 1 first shipped) and {@code mayBreak} (may
+     * this player break this block).
      */
-    private record Api(MethodHandle rulesApply, MethodHandle ownerAt, @Nullable MethodHandle claimsLive, @Nullable MethodHandle mayUse,
-            @Nullable MethodHandle mayBreak) {}
+    private record Api(MethodHandle rulesApply, MethodHandle ownerAt, @Nullable MethodHandle mayUse, @Nullable MethodHandle mayBreak) {}
 
     private static volatile @Nullable Api api;
     /** Dominion is installed but can't be asked: nothing is used in the overworld. */
@@ -63,7 +62,6 @@ public final class Domain {
                     MethodHandles.Lookup l = MethodHandles.publicLookup();
                     api = new Api(l.findStatic(c, "rulesApply", MethodType.methodType(boolean.class, LevelAccessor.class)),
                             l.findStatic(c, "ownerAt", MethodType.methodType(Optional.class, LevelAccessor.class, BlockPos.class)),
-                            optional(l, c, "claimsLive", MethodType.methodType(boolean.class, LevelAccessor.class)),
                             optional(l, c, "mayUse", MethodType.methodType(boolean.class, LevelAccessor.class, BlockPos.class, Player.class)),
                             optional(l, c, "mayBreak", MethodType.methodType(boolean.class, LevelAccessor.class, BlockPos.class, UUID.class)));
                     TinGolems.LOGGER.info("Dominion found: golems and retrieval blocks keep to their owner's land");
@@ -110,7 +108,7 @@ public final class Domain {
         if (unusable) return overworld(level);
         if (a == null) return false;
         try {
-            return a.claimsLive != null ? (boolean) a.claimsLive.invoke(level) : (boolean) a.rulesApply.invoke(level);
+            return (boolean) a.rulesApply.invoke(level);
         } catch (Throwable t) {
             failed(t);
             return overworld(level);

@@ -49,8 +49,8 @@ the player looking at it.
 
 This guards other players' storage, so it fails closed. If Dominion is installed but its API is a version Tin Golems
 doesn't know, or a call into it fails, golems and retrieval blocks use nothing in the overworld and the log says why.
-Tin Golems calls `rulesApply`, `ownerAt` and `mayBreak` from Dominion's API version 1, and `claimsLive` and `mayUse`
-when Dominion has them.
+Tin Golems calls `rulesApply`, `ownerAt`, `mayBreak` and `mayUse` from Dominion's API version 1. `mayUse` is newer
+than the rest, so with a Dominion from before it, the land owner checks and Dominion's own right-click rule do its job.
 
 ## Recipes
 
