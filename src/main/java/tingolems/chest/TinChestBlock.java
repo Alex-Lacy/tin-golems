@@ -1,5 +1,7 @@
 package tingolems.chest;
 
+import net.minecraft.util.TriState;
+import tingolems.domain.Domain;
 import tingolems.Content;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -100,6 +102,7 @@ public class TinChestBlock extends ChestBlock {
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (player.isSecondaryUseActive() && onFrame(state, pos, hit) && level.getBlockEntity(pos) instanceof TinChestBlockEntity chest && chest.isLabeled()) {
             if (level instanceof ServerLevel) {
+                if (!Domain.mayUse(level, pos, player)) return InteractionResult.FAIL;
                 ItemStack label = chest.takeLabel();
                 player.getInventory().placeItemBackInInventory(label, net.minecraft.util.Prediction.SERVER_ONLY);
                 player.sendOverlayMessage(Component.translatable("message.tingolems.label.removed"));
@@ -109,9 +112,16 @@ public class TinChestBlock extends ChestBlock {
         return super.useWithoutItem(state, level, pos, player, hit);
     }
 
-    /** Sneaking with an item on the frame puts one of it in as the label; a label already there comes back. */
+    /**
+     * Sneaking with an item on the frame puts one of it in as the label; a label already there comes back.
+     *
+     * <p>This listens at low priority, after any mod that protects land has had its say: a click that mod cancelled
+     * never gets here, and one whose use of the block it denied is left alone. Dominion is also asked directly, so
+     * the rule doesn't hang on the order listeners run in.
+     */
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         Player player = event.getEntity();
+        if (event.getUseBlock() == TriState.FALSE || player.isSpectator()) return;
         if (!player.isSecondaryUseActive() || event.getHand() != InteractionHand.MAIN_HAND) return;
         ItemStack held = event.getItemStack();
         if (held.isEmpty()) return;
@@ -122,6 +132,11 @@ public class TinChestBlock extends ChestBlock {
         if (!(level.getBlockEntity(pos) instanceof TinChestBlockEntity chest)) return;
         if (ItemStack.isSameItem(chest.label(), held)) return;
         if (!level.isClientSide()) {
+            if (!Domain.mayUse(level, pos, player)) {
+                event.setCancellationResult(InteractionResult.FAIL);
+                event.setCanceled(true);
+                return;
+            }
             ItemStack old = chest.takeLabel();
             chest.setLabel(held.copyWithCount(1));
             if (!player.hasInfiniteMaterials()) held.shrink(1);

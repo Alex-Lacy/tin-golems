@@ -388,6 +388,7 @@ final class GolemJob {
             to = DefaultRandomPos.getPosTowards(golem, 8, 4, Vec3.atBottomCenterOf(home), Math.PI / 2);
             if (to == null) return false;
         }
+        if (!golem.onOwnLand(BlockPos.containing(to))) return false;
         begin(Phase.STROLL);
         return golem.getNavigation().moveTo(to.x, to.y, to.z, 0.8);
     }
@@ -443,9 +444,12 @@ final class GolemJob {
         return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
     }
 
-    /** Whether the golem can stand here. It keeps off the tops of chests, although it could hop up on them. */
+    /**
+     * Whether the golem can stand here. It keeps off the tops of chests, although it could hop up on them, and off
+     * land that isn't its dock's.
+     */
     private boolean canStand(BlockPos feet) {
-        if (TinGolem.isChest(golem.level().getBlockState(feet.below()))) return false;
+        if (TinGolem.isChest(golem.level().getBlockState(feet.below())) || !golem.onOwnLand(feet)) return false;
         PathType type = WalkNodeEvaluator.getPathTypeStatic(golem, feet);
         return type == PathType.WALKABLE || type == PathType.WALKABLE_DOOR || type == PathType.DOOR_OPEN;
     }

@@ -59,6 +59,22 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.neoforged.neoforge.common.Tags;
 import tingolems.chest.TinChestMenu;
+import java.util.Optional;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.util.TriState;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.NeoForge;
+import tingolems.chest.WirelessIndex;
+import tingolems.domain.Domain;
+import tingolems.golem.DockOrphans;
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.transfer.ResourceHandler;
@@ -114,6 +130,11 @@ public final class TinGolemsGameTests {
         add(event, env, "retrieval_takes_items_out", 40, TinGolemsGameTests::retrievalTakes);
         add(event, env, "retrieval_accepts_only_coal_from_hoppers", 20, TinGolemsGameTests::retrievalHopperRules);
         add(event, env, "recipes_load", 20, TinGolemsGameTests::recipesLoad);
+        add(event, env, "wireless_index_is_current_when_saved", 20, TinGolemsGameTests::wirelessIndexIsCurrentWhenSaved);
+        add(event, env, "new_dock_is_not_an_orphan", 40, TinGolemsGameTests::newDockIsNotAnOrphan);
+        add(event, env, "label_click_respects_other_mods", 20, TinGolemsGameTests::labelClickRespectsOtherMods);
+        add(event, env, "spectators_cannot_take_or_label", 40, TinGolemsGameTests::spectatorsCannotTakeOrLabel);
+        add(event, env, "unknown_dominion_version_uses_nothing", 20, TinGolemsGameTests::unknownDominionUsesNothing);
 
         // With Dominion: a stand-in for its API in development runs lets these tests claim land. They run in a batch of
         // their own, so their claims never touch the tests above.
@@ -122,6 +143,11 @@ public final class TinGolemsGameTests {
             add(event, dominion, "golem_keeps_to_its_owners_land", 1200, TinGolemsGameTests::golemKeepsToItsLand);
             add(event, dominion, "retrieval_keeps_to_its_owners_land", 40, TinGolemsGameTests::retrievalKeepsToItsLand);
             add(event, dominion, "range_card_iv_reaches_outposts", 1200, TinGolemsGameTests::cardFourReachesOutposts);
+            add(event, dominion, "retrieval_screen_closes_when_land_changes_hands", 40, TinGolemsGameTests::retrievalClosesWhenLandChangesHands);
+            add(event, dominion, "retrieval_screen_closes_when_trust_is_withdrawn", 40, TinGolemsGameTests::retrievalClosesWhenTrustIsWithdrawn);
+            add(event, dominion, "strangers_cannot_label_chests", 20, TinGolemsGameTests::strangersCannotLabel);
+            add(event, dominion, "golem_keeps_its_feet_on_its_land", 800, TinGolemsGameTests::golemKeepsItsFeetOnItsLand);
+            add(event, dominion, "strangers_cannot_break_a_statue_or_take_cargo", 20, TinGolemsGameTests::strangersCannotBreakStatue);
         }
     }
 
@@ -667,6 +693,287 @@ public final class TinGolemsGameTests {
         helper.succeed();
     }
 
+    // ----- audit of 2026-12-19 -----
+
+    /** A sneaking right-click on a chest's front, sent the way the game sends it, so every mod's listener hears it. */
+    private static PlayerInteractEvent.RightClickBlock busClick(GameTestHelper helper, Player player, BlockPos relative, double across, double up) {
+        BlockPos pos = helper.absolutePos(relative);
+        BlockState state = helper.getLevel().getBlockState(pos);
+        Direction facing = state.getValue(ChestBlock.FACING), right = facing.getCounterClockWise();
+        Vec3 centre = Vec3.atCenterOf(pos);
+        Vec3 hit = new Vec3(centre.x + facing.getStepX() * 0.5 + right.getStepX() * (across / 16 - 0.5), pos.getY() + up / 16,
+                centre.z + facing.getStepZ() * 0.5 + right.getStepZ() * (across / 16 - 0.5));
+        return CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, new BlockHitResult(hit, facing, pos, false));
+    }
+
+    /** A connected player in the test world, in the given game mode (the game's own mock is always in creative). */
+    private static ServerPlayer mockServerPlayer(GameTestHelper helper, GameType mode) {
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "test-mock-player"), false);
+        ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(), helper.getLevel(), cookie.gameProfile(), cookie.clientInformation()) {
+            @Override
+            public GameType gameMode() {
+                return mode;
+            }
+        };
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
+    }
+
+    private static BlockHitResult frameHit(GameTestHelper helper, BlockPos relative) {
+        BlockPos pos = helper.absolutePos(relative);
+        Direction facing = helper.getLevel().getBlockState(pos).getValue(ChestBlock.FACING);
+        Vec3 centre = Vec3.atCenterOf(pos);
+        return new BlockHitResult(new Vec3(centre.x + facing.getStepX() * 0.5, pos.getY() + 5 / 16.0, centre.z + facing.getStepZ() * 0.5), facing, pos, false);
+    }
+
+    private static void trust(GameTestHelper helper, UUID owner, UUID guest, boolean trust) {
+        try {
+            Class.forName("dominion.api.DominionApi").getMethod("testTrust", Object.class, UUID.class, UUID.class, boolean.class).invoke(null, helper, owner, guest, trust);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * A land protection mod that hears the click first can refuse it two ways: cancel it, or deny the use of the block.
+     * Either way the label stays as it was.
+     */
+    private static void labelClickRespectsOtherMods(GameTestHelper helper) {
+        TinChestBlockEntity chest = chest(helper, 1, 1, 1, false, Items.DIAMOND);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.setShiftKeyDown(true);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 3));
+        Consumer<PlayerInteractEvent.RightClickBlock> deny = event -> {
+            if (event.getEntity() == player) event.setUseBlock(TriState.FALSE);
+        };
+        Consumer<PlayerInteractEvent.RightClickBlock> cancel = event -> {
+            if (event.getEntity() == player) event.setCanceled(true);
+        };
+        for (Consumer<PlayerInteractEvent.RightClickBlock> rule : List.of(deny, cancel)) {
+            NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, PlayerInteractEvent.RightClickBlock.class, rule);
+            try {
+                busClick(helper, player, at(1, 1, 1), 8, 5);
+            } finally {
+                NeoForge.EVENT_BUS.unregister(rule);
+            }
+            check(helper, chest.label().is(Items.DIAMOND), "a click another mod refused changed the label");
+            check(helper, player.getMainHandItem().getCount() == 3 && player.getInventory().countItem(Items.DIAMOND) == 0, "a refused click moved items");
+        }
+        // With nobody objecting, the same click through the same door works.
+        check(helper, busClick(helper, player, at(1, 1, 1), 8, 5).isCanceled() && chest.label().is(Items.EMERALD), "an ordinary click on the frame did not label");
+        helper.succeed();
+    }
+
+    private static void spectatorsCannotTakeOrLabel(GameTestHelper helper) {
+        TinChestBlockEntity chest = chest(helper, 3, 1, 1, true, Items.DIAMOND);
+        chest.setItem(0, new ItemStack(Items.IRON_INGOT, 10));
+        RetrievalBlockEntity retrieval = retrieval(helper, 1, 1, 1, new ItemStack(Items.COAL));
+        ServerPlayer ghost = mockServerPlayer(helper, GameType.SPECTATOR);
+        ghost.snapTo(helper.absoluteVec(new Vec3(MARGIN + 1.5, 1, MARGIN + 2.5)));
+        ghost.setShiftKeyDown(true);
+        ghost.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD));
+        busClick(helper, ghost, at(3, 1, 1), 8, 5);
+        check(helper, chest.label().is(Items.DIAMOND), "a spectator relabeled a chest");
+        ghost.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        helper.runAfterDelay(5, () -> {
+            RetrievalMenu menu = new RetrievalMenu(1, ghost.getInventory(), retrieval);
+            ghost.containerMenu = menu;
+            menu.take(ghost, new ItemStack(Items.IRON_INGOT), RetrievalMenu.SHIFT);
+            check(helper, count(chest, Items.IRON_INGOT) == 10 && ghost.getInventory().countItem(Items.IRON_INGOT) == 0, "a spectator took items from the retrieval block");
+            helper.succeed();
+        });
+    }
+
+    /** What Dominion's API might look like one day: a version this Tin Golems has never heard of. */
+    public static final class FutureDominion {
+        public static final int VERSION = 99;
+    }
+
+    /** Meeting a Dominion it doesn't understand, Tin Golems uses nothing in the overworld, so no network is opened by mistake. */
+    private static void unknownDominionUsesNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos a = helper.absolutePos(at(1, 1, 1)), b = helper.absolutePos(at(2, 1, 1));
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        boolean before = Domain.sameDomain(level, a, b);
+        Domain.lookFor(FutureDominion.class.getName());
+        try {
+            check(helper, !Domain.present(), "an unknown Dominion counts as understood");
+            check(helper, Domain.applies(level) && Domain.owner(level, a).isEmpty(), "an unknown Dominion is treated as absent");
+            check(helper, !Domain.sameDomain(level, a, b), "chests are used although Dominion can't be asked");
+            check(helper, !Domain.mayUse(level, a, player) && !Domain.mayBreak(level, a, player), "players are let through although Dominion can't be asked");
+        } finally {
+            Domain.lookFor(null);
+        }
+        check(helper, Domain.sameDomain(level, a, b) == before, "the real answer did not come back");
+        helper.succeed();
+    }
+
+    /** What is saved for Range Card IV matches the chest at the moment of saving, not when its chunk loaded. */
+    private static void wirelessIndexIsCurrentWhenSaved(GameTestHelper helper) {
+        TinChestBlockEntity chest = chest(helper, 1, 1, 1, true, null);
+        ServerLevel level = helper.getLevel();
+        chest.setItem(4, new ItemStack(Items.AMETHYST_SHARD, 21));
+        var ops = level.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        var saved = WirelessIndex.CODEC.encodeStart(ops, WirelessIndex.of(level)).getOrThrow();
+        WirelessIndex read = WirelessIndex.CODEC.parse(ops, saved).getOrThrow();
+        int found = 0;
+        for (WirelessIndex.Entry entry : read.all())
+            if (entry.pos().equals(chest.getBlockPos())) for (ItemStack stack : entry.items()) if (stack.is(Items.AMETHYST_SHARD)) found += stack.getCount();
+        check(helper, found == 21, "the saved index has " + found + " of the 21 shards put in since the chest loaded");
+        helper.succeed();
+    }
+
+    /** A note that an earlier dock on this spot lost its golem must not take a new dock with it. */
+    private static void newDockIsNotAnOrphan(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        DockOrphans.of(level).add(helper.absolutePos(at(3, 1, 3)));
+        TinGolem golem = dock(helper, 3, 1, 3);
+        helper.runAfterDelay(20, () -> {
+            helper.assertBlockPresent(Content.DOCK.get(), at(3, 1, 3));
+            check(helper, golem.isAlive(), "the golem went with its dock");
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A screen left open while the land under the block passes to someone else closes. It must never list or hand out
+     * the next owner's chests.
+     */
+    private static void retrievalClosesWhenLandChangesHands(GameTestHelper helper) {
+        ServerPlayer me = mockServerPlayer(helper, GameType.SURVIVAL);
+        me.snapTo(helper.absoluteVec(new Vec3(MARGIN + 1.5, 1, MARGIN + 2.5)));
+        claim(helper, -20, -20, 30, 30, me.getUUID());
+        TinChestBlockEntity chest = chest(helper, 3, 1, 1, true, null);
+        chest.setItem(0, new ItemStack(Items.EMERALD, 64));
+        chest.setItem(1, new ItemStack(Items.EMERALD, 64));
+        RetrievalBlockEntity retrieval = retrieval(helper, 1, 1, 1, new ItemStack(Items.COAL));
+        helper.runAfterDelay(5, () -> {
+            RetrievalMenu menu = new RetrievalMenu(1, me.getInventory(), retrieval);
+            me.containerMenu = menu;
+            menu.take(me, new ItemStack(Items.EMERALD), RetrievalMenu.SHIFT);
+            check(helper, count(chest, Items.EMERALD) == 64, "on my own land a take left " + count(chest, Items.EMERALD) + " emeralds");
+            // The land, chest and all, is now my neighbour's. The next list would be theirs.
+            release(helper);
+            claim(helper, -20, -20, 30, 30, NEIGHBOUR);
+            menu.broadcastChanges();
+            check(helper, me.containerMenu != menu, "the screen stayed open after the land changed hands");
+            check(helper, menu.entries().size() <= 1 && count(chest, Items.EMERALD) == 64, "the new owner's chests were listed or touched");
+            // And a click that arrives before the next tick closes it too, taking nothing.
+            release(helper);
+            claim(helper, -20, -20, 30, 30, me.getUUID());
+            RetrievalMenu again = new RetrievalMenu(2, me.getInventory(), retrieval);
+            me.containerMenu = again;
+            release(helper);
+            claim(helper, -20, -20, 30, 30, NEIGHBOUR);
+            again.take(me, new ItemStack(Items.EMERALD), RetrievalMenu.SHIFT);
+            check(helper, count(chest, Items.EMERALD) == 64, "emeralds were taken from the new owner's chest");
+            check(helper, me.containerMenu != again, "a take after the land changed hands left the screen open");
+            release(helper);
+            helper.succeed();
+        });
+    }
+
+    /** An ally can use my retrieval block until I stop trusting them, also with the screen already open. */
+    private static void retrievalClosesWhenTrustIsWithdrawn(GameTestHelper helper) {
+        ServerPlayer ally = mockServerPlayer(helper, GameType.SURVIVAL);
+        ally.snapTo(helper.absoluteVec(new Vec3(MARGIN + 1.5, 1, MARGIN + 2.5)));
+        UUID owner = UUID.randomUUID(); // not ME: with Range Card IV, another test's block would count this chest as its own
+        claim(helper, -20, -20, 30, 30, owner);
+        trust(helper, owner, ally.getUUID(), true);
+        TinChestBlockEntity chest = chest(helper, 3, 1, 1, true, null);
+        chest.setItem(0, new ItemStack(Items.EMERALD, 64));
+        chest.setItem(1, new ItemStack(Items.EMERALD, 64));
+        RetrievalBlockEntity retrieval = retrieval(helper, 1, 1, 1, new ItemStack(Items.COAL));
+        helper.runAfterDelay(5, () -> {
+            RetrievalMenu menu = new RetrievalMenu(1, ally.getInventory(), retrieval);
+            ally.containerMenu = menu;
+            menu.take(ally, new ItemStack(Items.EMERALD), RetrievalMenu.SHIFT);
+            check(helper, count(chest, Items.EMERALD) == 64, "a trusted ally could not take");
+            trust(helper, owner, ally.getUUID(), false);
+            menu.take(ally, new ItemStack(Items.EMERALD), RetrievalMenu.SHIFT);
+            check(helper, count(chest, Items.EMERALD) == 64, "emeralds were taken after trust was withdrawn");
+            check(helper, ally.containerMenu != menu, "the screen stayed open after trust was withdrawn");
+            release(helper);
+            helper.succeed();
+        });
+    }
+
+    /** On claimed land only the owner and those they trust can label or unlabel a chest, whatever they hold. */
+    private static void strangersCannotLabel(GameTestHelper helper) {
+        claim(helper, -20, -20, 30, 30, ME);
+        TinChestBlockEntity chest = chest(helper, 1, 1, 1, false, Items.DIAMOND);
+        ServerLevel level = helper.getLevel();
+        Player stranger = helper.makeMockPlayer(GameType.SURVIVAL);
+        stranger.setShiftKeyDown(true);
+        stranger.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 3));
+        busClick(helper, stranger, at(1, 1, 1), 8, 5);
+        check(helper, chest.label().is(Items.DIAMOND), "a stranger relabeled a chest on claimed land");
+        check(helper, stranger.getMainHandItem().getCount() == 3 && stranger.getInventory().countItem(Items.DIAMOND) == 0, "a stranger's refused click moved items");
+        stranger.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        chest.getBlockState().useWithoutItem(level, stranger, frameHit(helper, at(1, 1, 1)));
+        check(helper, chest.label().is(Items.DIAMOND) && stranger.getInventory().countItem(Items.DIAMOND) == 0, "a stranger took the label off a chest on claimed land");
+
+        trust(helper, ME, stranger.getUUID(), true);
+        stranger.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 3));
+        busClick(helper, stranger, at(1, 1, 1), 8, 5);
+        check(helper, chest.label().is(Items.EMERALD) && stranger.getInventory().countItem(Items.DIAMOND) == 1, "a trusted player could not relabel");
+        release(helper);
+        helper.succeed();
+    }
+
+    /**
+     * My land ends at x = 8. The only open side of my iron chest faces my neighbour's land, and the dock is two blocks
+     * from the border. The golem neither stands there to fill the chest nor strolls across: off my land it, and what it
+     * carries, would be my neighbour's to take.
+     */
+    private static void golemKeepsItsFeetOnItsLand(GameTestHelper helper) {
+        claim(helper, -20, -20, 8, 30, ME);
+        claim(helper, 9, -20, 30, 30, NEIGHBOUR);
+        TinChestBlockEntity drop = chest(helper, 4, 1, 1, false, null);
+        drop.setItem(0, new ItemStack(Items.IRON_INGOT, 64));
+        TinChestBlockEntity iron = chest(helper, 8, 1, 5, false, Items.IRON_INGOT);
+        for (int y = 1; y <= 2; y++) {
+            helper.setBlock(at(7, y, 5), Blocks.STONE);
+            helper.setBlock(at(8, y, 4), Blocks.STONE);
+            helper.setBlock(at(8, y, 6), Blocks.STONE);
+        }
+        TinGolem golem = dock(helper, 6, 1, 1);
+        power(helper, 6, 1, 0);
+        ServerLevel level = helper.getLevel();
+        long start = helper.getTick();
+        helper.onEachTick(() -> {
+            check(helper, Domain.owner(level, golem.blockPosition()).equals(Optional.of(ME)), "the golem left its land: " + golem.blockPosition() + " " + golem.describeJob());
+            check(helper, count(iron, Items.IRON_INGOT) == 0, "the golem filled a chest it can only reach from my neighbour's land");
+        });
+        helper.succeedWhen(() -> {
+            check(helper, helper.getTick() - start > 700, "giving the golem time to wander off");
+            release(helper);
+        });
+    }
+
+    /**
+     * A switched-off golem on claimed land is only its owner's to knock loose, by any kind of hit, and a golem's cargo
+     * is only theirs and their allies' to ask for.
+     */
+    private static void strangersCannotBreakStatue(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL), stranger = helper.makeMockPlayer(GameType.SURVIVAL);
+        claim(helper, -20, -20, 30, 30, owner.getUUID());
+        TinGolem golem = dock(helper, 3, 1, 3);
+        ServerLevel level = helper.getLevel();
+        golem.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_INGOT, 32));
+        check(helper, golem.mobInteract(stranger, InteractionHand.MAIN_HAND) != InteractionResult.SUCCESS && golem.hasCargo(), "a stranger was handed the golem's cargo");
+        for (int hit = 0; hit < 2; hit++) golem.hurtServer(level, level.damageSources().playerAttack(stranger), 1);
+        check(helper, golem.isAlive(), "a stranger knocked a statue loose on claimed land");
+        helper.assertBlockPresent(Content.DOCK.get(), at(3, 1, 3));
+        check(helper, golem.mobInteract(owner, InteractionHand.MAIN_HAND) == InteractionResult.SUCCESS && !golem.hasCargo(), "the owner was not handed the cargo");
+        for (int hit = 0; hit < 2; hit++) golem.hurtServer(level, level.damageSources().playerAttack(owner), 1);
+        check(helper, !golem.isAlive(), "the owner could not knock their own statue loose");
+        release(helper);
+        helper.succeed();
+    }
+
     // ----- with Dominion -----
 
     private static final UUID ME = new UUID(0, 1);
@@ -788,6 +1095,7 @@ public final class TinGolemsGameTests {
         RetrievalBlockEntity retrieval = retrieval(helper, 1, 1, 1, new ItemStack(Items.COAL, 2));
         retrieval.setItem(RetrievalBlockEntity.CARD, new ItemStack(Content.RANGE_CARD_4.get()));
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        trust(helper, ME, player.getUUID(), true); // an ally: only they and I can use my retrieval block
         player.snapTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(MARGIN + 1.5, 1, MARGIN + 2.5)));
         helper.runAfterDelay(5, () -> {
             check(helper, retrieval.range() == RetrievalBlockEntity.DOMAIN, "card IV reach is " + retrieval.range());

@@ -198,6 +198,9 @@ public class TinChestBlockEntity extends ChestBlockEntity {
     @Override
     public void setChanged() {
         super.setChanged();
-        if (level instanceof ServerLevel server) ChestIndex.of(server).bump();
+        if (level instanceof ServerLevel server) {
+            ChestIndex.of(server).bump();
+            if (wireless()) WirelessIndex.of(server).touch(this);
+        }
     }
 }

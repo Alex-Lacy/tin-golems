@@ -1,5 +1,8 @@
 package tingolems.retrieval;
 
+import java.util.UUID;
+import java.util.Optional;
+import tingolems.domain.Domain;
 import tingolems.Content;
 import tingolems.chest.TinChestBlockEntity;
 import tingolems.chest.WirelessIndex;
@@ -42,6 +45,13 @@ public class RetrievalMenu extends AbstractContainerMenu {
     private final Container slots2;
     private final @Nullable RetrievalBlockEntity retrieval;
     private final Player player;
+    /**
+     * Server: whether claims were live, and who owned the land under the block, when the screen was opened. If either
+     * changes while it is open (a siege, a deed, the claim lapsing) the screen closes, so it can never go on serving
+     * whoever owns the land next.
+     */
+    private final boolean openedLive;
+    private final Optional<UUID> openedOwner;
 
     // Server: what was last sent. Client: what was last received.
     private List<Entry> entries = List.of();
@@ -62,6 +72,9 @@ public class RetrievalMenu extends AbstractContainerMenu {
         this.slots2 = container;
         this.retrieval = retrieval;
         this.player = inventory.player;
+        boolean server = retrieval != null && retrieval.getLevel() instanceof ServerLevel;
+        this.openedLive = server && Domain.applies(retrieval.getLevel());
+        this.openedOwner = server ? Domain.owner(retrieval.getLevel(), retrieval.getBlockPos()) : Optional.empty();
         addSlot(new Slot(container, RetrievalBlockEntity.FUEL, FUEL_X, FUEL_Y) {
             @Override
             public boolean mayPlace(ItemStack stack) {
@@ -128,6 +141,11 @@ public class RetrievalMenu extends AbstractContainerMenu {
     public void broadcastChanges() {
         super.broadcastChanges();
         if (retrieval == null || !(player instanceof ServerPlayer serverPlayer)) return;
+        if (!stillTheirs(serverPlayer)) {
+            // Before anything is listed: the next list would be the new owner's.
+            serverPlayer.closeContainer();
+            return;
+        }
         sinceStatus++;
         if (++sinceRefresh < REFRESH_TICKS) return;
         sinceRefresh = 0;
@@ -176,7 +194,11 @@ public class RetrievalMenu extends AbstractContainerMenu {
      * right click picks up half a stack, and a shift click sends a stack straight to the player's inventory.
      */
     public void take(ServerPlayer player, ItemStack wanted, int mode) {
-        if (retrieval == null || wanted.isEmpty() || !retrieval.lit() || !stillValid(player)) return;
+        if (retrieval == null || wanted.isEmpty() || !retrieval.lit() || player.isSpectator() || !stillValid(player)) return;
+        if (!stillTheirs(player)) {
+            player.closeContainer();
+            return;
+        }
         List<TinChestBlockEntity> inReach = new ArrayList<>(retrieval.chests());
         long available = 0;
         for (TinChestBlockEntity chest : inReach)
@@ -272,6 +294,17 @@ public class RetrievalMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         return slots2.stillValid(player);
+    }
+
+    /**
+     * Server: whether this player may still use the block the way they could when they opened it. The land under it
+     * has the owner it had then, and Dominion (where it can be asked) still lets them use it, so a withdrawn treaty
+     * counts too.
+     */
+    private boolean stillTheirs(ServerPlayer player) {
+        if (retrieval == null || !(retrieval.getLevel() instanceof ServerLevel level)) return true;
+        return Domain.applies(level) == openedLive && Domain.owner(level, retrieval.getBlockPos()).equals(openedOwner)
+                && Domain.mayUse(level, retrieval.getBlockPos(), player);
     }
 
     /** Shift-clicking coal or a card in the inventory sends it to its slot; shift-clicking a slot empties it. */

@@ -41,6 +41,17 @@ Dominion, reaches every wireless tin chest on your land, outposts included, and 
 lasts 40 minutes). Chests in unloaded chunks are listed as they were when last seen, and taking from one loads it for
 a moment. Without Dominion, or where its claims don't apply, card IV works like card III.
 
+Golems also keep their feet on the land their dock stands on: they never stand, stroll or path across a border, so a
+chest that can only be reached from a neighbour's side is left alone. Only players who may use things on that land can
+label or unlabel its chests or ask a golem for its cargo, and only the owner and their allies can knock a switched-off
+golem loose. A retrieval screen closes the moment the land under the block changes hands or its owner stops trusting
+the player looking at it.
+
+This guards other players' storage, so it fails closed. If Dominion is installed but its API is a version Tin Golems
+doesn't know, or a call into it fails, golems and retrieval blocks use nothing in the overworld and the log says why.
+Tin Golems calls `rulesApply`, `ownerAt` and `mayBreak` from Dominion's API version 1, and `claimsLive` and `mayUse`
+when Dominion has them.
+
 ## Recipes
 
 `T` tin ingot, `B` tin block.
