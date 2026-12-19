@@ -60,6 +60,8 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.neoforged.neoforge.common.Tags;
 import tingolems.chest.TinChestMenu;
 import java.util.Optional;
+import net.minecraft.world.level.LevelAccessor;
+import org.jspecify.annotations.Nullable;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.util.TriState;
 import net.minecraft.world.InteractionResult;
@@ -135,6 +137,7 @@ public final class TinGolemsGameTests {
         add(event, env, "label_click_respects_other_mods", 20, TinGolemsGameTests::labelClickRespectsOtherMods);
         add(event, env, "spectators_cannot_take_or_label", 40, TinGolemsGameTests::spectatorsCannotTakeOrLabel);
         add(event, env, "unknown_dominion_version_uses_nothing", 20, TinGolemsGameTests::unknownDominionUsesNothing);
+        add(event, env, "old_dominion_leaves_other_worlds_alone", 20, TinGolemsGameTests::oldDominionLeavesOtherWorldsAlone);
 
         // With Dominion: a stand-in for its API in development runs lets these tests claim land. They run in a batch of
         // their own, so their claims never touch the tests above.
@@ -804,6 +807,58 @@ public final class TinGolemsGameTests {
             check(helper, !Domain.sameDomain(level, a, b), "chests are used although Dominion can't be asked");
             check(helper, !Domain.mayUse(level, a, player) && !Domain.mayBreak(level, a, player), "players are let through although Dominion can't be asked");
         } finally {
+            Domain.lookFor(null);
+        }
+        check(helper, Domain.sameDomain(level, a, b) == before, "the real answer did not come back");
+        helper.succeed();
+    }
+
+    /** Dominion's API as it was before Dec 19 2026: claim rules in every overworld, and no mayUse. */
+    public static final class OldDominion {
+        public static final int VERSION = 1;
+
+        public static boolean rulesApply(LevelAccessor level) {
+            return true;
+        }
+
+        public static Optional<UUID> ownerAt(LevelAccessor level, BlockPos pos) {
+            return Optional.empty();
+        }
+    }
+
+    /** Where that Dominion keeps its session: null in a world that isn't a Dominion world. */
+    public static final class OldDominionWorld {
+        static volatile @Nullable Object session;
+
+        public static @Nullable Object session() {
+            return session;
+        }
+    }
+
+    /**
+     * With an old Dominion installed, a world that isn't a Dominion world works as if Dominion weren't there, instead
+     * of being wilderness everywhere, where golems and retrieval blocks use nothing. In a Dominion world its rules hold.
+     */
+    private static void oldDominionLeavesOtherWorldsAlone(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos a = helper.absolutePos(at(1, 1, 1)), b = helper.absolutePos(at(2, 1, 1));
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        boolean before = Domain.sameDomain(level, a, b);
+        Domain.lookFor(OldDominion.class.getName(), OldDominionWorld.class.getName());
+        try {
+            OldDominionWorld.session = null;
+            check(helper, Domain.present(), "an old Dominion is not understood");
+            check(helper, !Domain.applies(level), "claim rules apply in a world that isn't a Dominion world");
+            check(helper, Domain.sameDomain(level, a, b) && Domain.sameLand(level, a, b), "chests are not used in a world that isn't a Dominion world");
+            check(helper, Domain.mayUse(level, a, player) && Domain.mayBreak(level, a, player), "players are refused in a world that isn't a Dominion world");
+            OldDominionWorld.session = new Object();
+            check(helper, Domain.applies(level), "claim rules don't apply in an old Dominion's own world");
+            check(helper, !Domain.sameDomain(level, a, b), "chests in the wilderness of a Dominion world are used");
+            // An old Dominion without that class at all: its own answer stands.
+            Domain.lookFor(OldDominion.class.getName(), "no.such.Class");
+            check(helper, Domain.applies(level) && !Domain.sameDomain(level, a, b), "an old Dominion that can't be asked about its world is treated as absent");
+        } finally {
+            OldDominionWorld.session = null;
             Domain.lookFor(null);
         }
         check(helper, Domain.sameDomain(level, a, b) == before, "the real answer did not come back");

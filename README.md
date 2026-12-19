@@ -52,6 +52,10 @@ doesn't know, or a call into it fails, golems and retrieval blocks use nothing i
 Tin Golems calls `rulesApply`, `ownerAt`, `mayBreak` and `mayUse` from Dominion's API version 1. `mayUse` is newer
 than the rest, so with a Dominion from before it, the land owner checks and Dominion's own right-click rule do its job.
 
+In a world that isn't a Dominion world, Tin Golems works as it does without Dominion. Dominion says so itself from
+0.2.0-beta.60 on. Older builds said claim rules apply in every overworld, which made every such world one big
+wilderness where nothing worked, so for those Tin Golems also asks Dominion whether the world is a Dominion world.
+
 ## Recipes
 
 `T` tin ingot, `B` tin block.
