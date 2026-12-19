@@ -34,6 +34,8 @@ import org.jspecify.annotations.Nullable;
  */
 public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
     private static final Identifier TEXTURE = TinGolems.id("textures/gui/container/retrieval.png");
+    private static final Identifier BUTTON = Identifier.withDefaultNamespace("widget/button");
+    private static final Identifier BUTTON_HIGHLIGHTED = Identifier.withDefaultNamespace("widget/button_highlighted");
     private static final Identifier SCROLLER = Identifier.withDefaultNamespace("container/creative_inventory/scroller");
     private static final Identifier SCROLLER_DISABLED = Identifier.withDefaultNamespace("container/creative_inventory/scroller_disabled");
     private static final Identifier FLAME = TinGolems.id("container/retrieval/flame");
@@ -74,7 +76,7 @@ public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
         search.setBordered(false);
         search.setTextColor(-1);
         search.setValue(old);
-        search.setHint(Component.translatable("gui.tingolems.retrieval.search").withStyle(ChatFormatting.DARK_GRAY));
+        search.setHint(Component.translatable("gui.tingolems.retrieval.search").withStyle(ChatFormatting.ITALIC, ChatFormatting.GRAY)); // as the recipe book's
         addWidget(search);
     }
 
@@ -140,6 +142,9 @@ public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
             int lit = Mth.clamp(Mth.ceil(14.0F * menu.burn() / menu.burnTotal()), 1, 14);
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, FLAME, 14, 14, 0, 14 - lit, leftPos + FLAME_X, topPos + FLAME_Y + 14 - lit, 14, lit);
         }
+        // The sort button is a vanilla button, lit while the pointer is on it.
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, onSortButton(mouseX - leftPos, mouseY - topPos) ? BUTTON_HIGHLIGHTED : BUTTON,
+                leftPos + SORT_X - 1, topPos + SORT_Y - 1, 18, 18);
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sortByCount ? SORT_COUNT : SORT_NAME, leftPos + SORT_X, topPos + SORT_Y, 16, 16);
         int travel = SCROLL_HEIGHT - SCROLLER_HEIGHT;
         int scrollerY = maxRow() == 0 ? 0 : Math.round(travel * (float) row / maxRow());
@@ -223,7 +228,7 @@ public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
         } else if (isHovering(FLAME_X, FLAME_Y, 14, 14, mouseX, mouseY)) {
             graphics.setComponentTooltipForNextFrame(font, List.of(fuelLine(),
                     Component.translatable("gui.tingolems.retrieval.fuel.hint").withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
-        } else if (isHovering(SORT_X, SORT_Y, 16, 16, mouseX, mouseY)) {
+        } else if (onSortButton(mouseX - leftPos, mouseY - topPos)) {
             graphics.setTooltipForNextFrame(font, Component.translatable(sortByCount ? "gui.tingolems.retrieval.sort.count" : "gui.tingolems.retrieval.sort.name"), mouseX, mouseY);
         } else if (hoveredSlot != null && !hoveredSlot.hasItem() && hoveredSlot.index == 0) {
             graphics.setComponentTooltipForNextFrame(font, List.of(Component.translatable("gui.tingolems.retrieval.fuel_slot"),
@@ -261,7 +266,7 @@ public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
             if (scrolling) dragScroller(event.y());
             return true;
         }
-        if (x >= SORT_X && x < SORT_X + 16 && y >= SORT_Y && y < SORT_Y + 16) {
+        if (onSortButton(x, y)) {
             sortByCount = !sortByCount;
             minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
             return true;
@@ -280,6 +285,11 @@ public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
             return true; // nothing is ever put in, and a click on the grid never drops the held stack
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    /** Whether a point, counted from the screen's corner, is on the sort button. */
+    private static boolean onSortButton(double x, double y) {
+        return x >= SORT_X - 1 && x < SORT_X + 17 && y >= SORT_Y - 1 && y < SORT_Y + 17;
     }
 
     private void dragScroller(double mouseY) {

@@ -109,7 +109,9 @@ def chest(kind, wireless):
 
     # The frame painted flat on the front, for the item icon; in the world the raised rim covers its edge.
     centre = {"": 8, "_left": 0, "_right": 16}[kind]
-    rim, rim_light, backing = TIN[1], TIN[3], (30, 34, 42)
+    # The backing is a mid slate, not black: coal, obsidian and other dark labels have to show against it as well as
+    # pale ones do. It is darker under the rim's upper and left sides, where the rim shades it.
+    rim, rim_light, backing, backing_shade = TIN[1], TIN[3], ramp(TIN, 0.25), TIN[1]
     accent = REDSTONE[2] if wireless else TIN[5]
     for x in range(centre - 4, centre + 4):
         if not (max_x - width <= x < max_x):
@@ -124,8 +126,7 @@ def chest(kind, wireless):
             elif edge_x:
                 front(x, y, rim_light if x == centre - 4 else rim)
             else:
-                shade = backing if (x + y) % 2 else (36, 41, 50)
-                front(x, y, shade)
+                front(x, y, backing_shade if y == 7 or x == centre - 3 else backing)
 
     # The raised rim's own patch of texture, in the unused strip under the chest's faces.
     def bar(u, v, w, h, corner_at):
@@ -253,7 +254,9 @@ def blocks():
                 elif 20 <= d2 <= 30:
                     img.putpixel((x, y), (REDSTONE[3] if on else REDSTONE[0]) + (255,))
                 elif d2 < 20:
-                    img.putpixel((x, y), TIN[2 if (x + y) % 2 else 3] + (255,))
+                    # The pad is one flat disc pressed a little into the plate: shaded under its upper left edge and
+                    # lit along its lower right.
+                    img.putpixel((x, y), TIN[3 if d2 < 12 else 2 if x + y < 15 else 4] + (255,))
         for x, y in ((7, 2), (8, 2), (7, 3), (8, 3)):   # the notch, at the dock's front (north in the model)
             img.putpixel((x, y), (REDSTONE[4] if on else REDSTONE[1]) + (255,))
         for x, y in ((3, 3), (12, 3), (3, 12), (12, 12)):
@@ -451,12 +454,32 @@ def tab(img, x0, y0, x1, y1, side):
         fill(img, (x1 - 3, y0 + 3, x1, y1 - 3), PANEL)
 
 
+def stepped_panel(img, width, step, x0, x1, height):
+    """A window that is `width` wide down to `step` and runs from x0 to x1 below it, for a wide grid over a narrow one."""
+    panel(img, x0, 0, x1, height)
+    top = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    panel(top, 0, 0, width, step)
+    img.alpha_composite(top)
+    # Where the two meet, the wide part's lower edge stops at the narrow part's sides and the grey runs through.
+    fill(img, (x0 + 3, step - 3, x1 - 3, step), PANEL)
+    for y in (step - 3, step - 2):
+        for x in (x0 + 1, x0 + 2, x1 - 3, x1 - 2):
+            img.putpixel((x, y), PANEL_DARK + (255,))
+    for x in (x0 + 1, x0 + 2):
+        img.putpixel((x, step - 1), PANEL_LIGHT + (255,))
+    for x in (x1 - 3, x1 - 2):
+        img.putpixel((x, step - 1), PANEL_DARK + (255,))
+    for x in (x0, x1 - 1):
+        for y in range(step - 1, step + 3):
+            img.putpixel((x, y), (0, 0, 0, 255))
+
+
 def chest_screens():
     for rows, name in ((3, "tin_chest"), (6, "tin_chest_double")):
         img = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
         inventory_y = 18 + rows * 18 + 13
         height = inventory_y + 83
-        panel(img, 0, 0, 230, height)
+        stepped_panel(img, 230, inventory_y - 7, 27, 203, height)
         grid(img, 8, 18, 12, rows)
         grid(img, 35, inventory_y, 9, 3)
         grid(img, 35, inventory_y + 58, 9, 1)
@@ -477,13 +500,7 @@ def retrieval_screen():
     slot(img, 5, 63)       # fuel
     # The unlit flame between them, as the furnace screen draws it.
     img.paste(load("gui/container/furnace.png").crop((56, 36, 70, 50)), (7, 46))
-    slot(img, 5, 87)       # sort button
-    fill(img, (6, 88, 22, 104), PANEL)
-    for i in range(6, 22):
-        img.putpixel((i, 88), PANEL_LIGHT + (255,))
-        img.putpixel((6, 88 + i - 6), PANEL_LIGHT + (255,))
-        img.putpixel((i, 103), PANEL_DARK + (255,))
-        img.putpixel((21, 88 + i - 6), PANEL_DARK + (255,))
+    # The sort button goes at (5, 87); the screen draws it, as a vanilla button.
     # Scrollbar track.
     sx = gx + 9 * 18 + 4
     slot(img, sx - 1, 17, 14, 110)
@@ -523,24 +540,22 @@ def sprites():
 
     save(load("gui/sprites/container/furnace/lit_progress.png"), "gui/sprites/container/retrieval/flame.png")
 
-    # Sort buttons: "A-Z" and a falling bar chart.
-    ink = (64, 64, 64)
+    # Sort buttons: "A" over "Z", and a falling bar chart. White with a shadow, as the lettering on a vanilla button.
+    ink, shadow = (255, 255, 255), (63, 63, 63)
+
+    def stamp(img, points):
+        for x, y in points:
+            img.putpixel((x + 1, y + 1), shadow + (255,))
+        for x, y in points:
+            img.putpixel((x, y), ink + (255,))
+
     img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     a = ["..#..", ".#.#.", "#...#", "#####", "#...#"]
     z = ["#####", "...#.", "..#..", ".#...", "#####"]
-    for glyph, ox, oy in ((a, 2, 2), (z, 9, 9)):
-        for y, line in enumerate(glyph):
-            for x, c in enumerate(line):
-                if c == "#":
-                    img.putpixel((ox + x, oy + y), ink + (255,))
-    for i in range(4):
-        img.putpixel((10 + (i % 2), 2 + i), ink + (255,))
+    stamp(img, [(ox + x, oy + y) for glyph, ox, oy in ((a, 2, 2), (z, 9, 8)) for y, line in enumerate(glyph) for x, c in enumerate(line) if c == "#"])
     save(img, "gui/sprites/container/retrieval/sort_name.png")
     img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-    for k, h in enumerate((11, 8, 5, 2)):
-        for y in range(13 - h, 14):
-            for x in range(2 + k * 3, 4 + k * 3):
-                img.putpixel((x, y), ink + (255,))
+    stamp(img, [(x, y) for k, h in enumerate((10, 7, 4, 2)) for y in range(13 - h, 13) for x in range(2 + k * 3, 4 + k * 3)])
     save(img, "gui/sprites/container/retrieval/sort_count.png")
 
 

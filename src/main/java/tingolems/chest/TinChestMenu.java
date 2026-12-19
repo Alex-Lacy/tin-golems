@@ -21,6 +21,8 @@ public class TinChestMenu extends ChestMenu {
     public static final int COLUMNS = 12, SINGLE_ROWS = 3, DOUBLE_ROWS = 6;
     /** Where things sit, for the menu and the screen alike. */
     public static final int GRID_X = 8, GRID_Y = 18, WIDTH = 230, INVENTORY_X = 35;
+    /** Under the chest's rows the window is only as wide as the inventory: where that part starts and how wide it is. */
+    public static final int STEM_X = INVENTORY_X - 8, STEM_WIDTH = 176;
     private static final int VANILLA_COLUMNS = 9, VANILLA_X = 8;
 
     private final int rows;
@@ -48,6 +50,11 @@ public class TinChestMenu extends ChestMenu {
 
     public static int inventoryY(int rows) {
         return GRID_Y + rows * 18 + 13;
+    }
+
+    /** The first row of the window's narrow part, just under the chest's rows. */
+    public static int stepY(int rows) {
+        return inventoryY(rows) - 7;
     }
 
     /** The rows the screen shows, twelve slots each. */
