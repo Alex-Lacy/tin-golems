@@ -2,28 +2,39 @@ package tingolems.client;
 
 import tingolems.TinGolems;
 import tingolems.chest.TinChestMenu;
+import tingolems.mixin.client.AbstractContainerScreenAccessor;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ChestMenu;
 
-/** A tin chest's screen: twelve slots wide, three rows for one chest and six for a pair. */
-public class TinChestScreen extends AbstractContainerScreen<TinChestMenu> {
+/**
+ * A tin chest's screen: twelve slots wide, three rows for one chest and six for a pair. It is a vanilla chest screen
+ * with its own size and background, so that mods which add to chest screens add to this one too.
+ */
+public class TinChestScreen extends ContainerScreen {
     private static final Identifier SINGLE = TinGolems.id("textures/gui/container/tin_chest.png");
     private static final Identifier DOUBLE = TinGolems.id("textures/gui/container/tin_chest_double.png");
 
-    public TinChestScreen(TinChestMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, TinChestMenu.WIDTH, TinChestMenu.inventoryY(menu.rows()) + 83);
+    private final int rows;
+
+    public TinChestScreen(ChestMenu menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
+        this.rows = ((TinChestMenu) menu).rows();
+        AbstractContainerScreenAccessor size = (AbstractContainerScreenAccessor) this;
+        size.tingolems$setImageWidth(TinChestMenu.WIDTH);
+        size.tingolems$setImageHeight(TinChestMenu.inventoryY(rows) + 83);
         this.inventoryLabelX = TinChestMenu.INVENTORY_X;
-        this.inventoryLabelY = TinChestMenu.inventoryY(menu.rows()) - 11;
+        this.inventoryLabelY = TinChestMenu.inventoryY(rows) - 11;
     }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        super.extractBackground(graphics, mouseX, mouseY, a);
-        Identifier texture = menu.rows() == TinChestMenu.DOUBLE_ROWS ? DOUBLE : SINGLE;
+        super.extractBackground(graphics, mouseX, mouseY, a); // without vanilla's chest background, see ContainerScreenMixin
+        Identifier texture = rows == TinChestMenu.DOUBLE_ROWS ? DOUBLE : SINGLE;
         graphics.blit(RenderPipelines.GUI_TEXTURED, texture, leftPos, topPos, 0.0F, 0.0F, imageWidth, imageHeight, 512, 256);
     }
 }

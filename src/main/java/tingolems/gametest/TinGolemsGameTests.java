@@ -51,6 +51,14 @@ import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.neoforged.neoforge.common.Tags;
+import tingolems.chest.TinChestMenu;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.transfer.ResourceHandler;
@@ -85,6 +93,7 @@ public final class TinGolemsGameTests {
         add(event, env, "chest_holds_more_and_labels", 20, TinGolemsGameTests::chestHoldsMoreAndLabels);
         add(event, env, "pair_shares_one_label", 20, TinGolemsGameTests::pairSharesOneLabel);
         add(event, env, "frame_is_labeled_by_sneak_click", 20, TinGolemsGameTests::frameClicks);
+        add(event, env, "tin_chest_passes_for_a_vanilla_chest", 20, TinGolemsGameTests::passesForVanillaChest);
         add(event, env, "copper_golem_delivers_by_label", 1600, TinGolemsGameTests::copperGolemDelivers);
         add(event, env, "tin_and_wireless_do_not_pair", 20, TinGolemsGameTests::kindsDoNotPair);
         add(event, env, "broken_chest_gives_label_back", 20, TinGolemsGameTests::brokenChestGivesLabelBack);
@@ -187,6 +196,56 @@ public final class TinGolemsGameTests {
         check(helper, items != null && items.size() == 36, "other mods do not see a tin chest as a 36-slot inventory");
         chest.setItem(5, new ItemStack(Items.REDSTONE, 7));
         check(helper, items.getResource(5).is(Items.REDSTONE) && items.getAmountAsLong(5) == 7, "other mods do not see what a tin chest holds");
+        helper.succeed();
+    }
+
+    /**
+     * Whatever other mods and vanilla look at to decide "this is a chest" holds for a tin chest: its block, block
+     * entity, tags, menu and the count of who has it open.
+     */
+    private static void passesForVanillaChest(GameTestHelper helper) {
+        TinChestBlockEntity single = chest(helper, 5, 1, 1, true, null);
+        TinChestBlockEntity[] pair = pair(helper, false);
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        for (TinChestBlockEntity chest : new TinChestBlockEntity[] {single, pair[0]}) {
+            BlockPos pos = chest.getBlockPos();
+            BlockState state = level.getBlockState(pos);
+            int stacks = chest == single ? 36 : 72;
+            String what = chest == single ? "a tin chest" : "a pair";
+            check(helper, state.getBlock() instanceof ChestBlock && level.getBlockEntity(pos) instanceof ChestBlockEntity, what + " is not a chest block");
+            check(helper, state.is(Tags.Blocks.CHESTS) && state.is(BlockTags.GUARDED_BY_PIGLINS), what + " is missing a chest tag");
+            check(helper, new ItemStack(state.getBlock()).is(Tags.Items.CHESTS), what + "'s item is missing the chest tag");
+
+            MenuProvider provider = state.getMenuProvider(level, pos);
+            check(helper, provider != null, what + " offers no menu");
+            player.getInventory().clearContent();
+            Container storage = TinChestBlock.storage(level, pos);
+            storage.setItem(0, new ItemStack(Items.GOLD_INGOT, 9));
+            player.getInventory().setItem(9, new ItemStack(Items.COPPER_INGOT, 5));
+            AbstractContainerMenu opened = provider.createMenu(1, player.getInventory(), player);
+            check(helper, opened instanceof ChestMenu, what + " does not open vanilla's chest menu");
+            ChestMenu menu = (ChestMenu) opened;
+            player.containerMenu = menu;
+            check(helper, menu.getRowCount() * 9 == stacks && menu.getContainer().getContainerSize() == stacks, what + "'s menu reports " + menu.getRowCount() + " rows");
+            check(helper, menu.slots.size() == stacks + 36, what + "'s menu has " + menu.slots.size() + " slots");
+            java.util.Set<Long> spots = new java.util.HashSet<>();
+            for (int index = 0; index < menu.slots.size(); index++) {
+                Slot slot = menu.slots.get(index);
+                check(helper, (slot.container == player.getInventory()) == (index >= stacks), "slot " + index + " of " + what + " is on the wrong side");
+                check(helper, slot.x >= 8 && slot.x + 16 <= TinChestMenu.WIDTH - 8 && slot.y >= 18, "slot " + index + " of " + what + " sits off the screen");
+                check(helper, spots.add((long) slot.x << 32 | slot.y), "two slots of " + what + " sit on top of each other");
+            }
+            // Shift-clicks go the right way, and the chest itself knows it is open (cats, comparators and mods read this).
+            menu.quickMoveStack(player, 0);
+            check(helper, storage.getItem(0).isEmpty() && player.getInventory().countItem(Items.GOLD_INGOT) == 9, "a shift-click did not take from " + what);
+            menu.quickMoveStack(player, stacks);
+            check(helper, count(storage, Items.COPPER_INGOT) == 5, "a shift-click did not put into " + what);
+            check(helper, ChestBlockEntity.getOpenCount(level, pos) == 1, what + " does not count as open while its menu is");
+            menu.removed(player);
+            player.containerMenu = player.inventoryMenu;
+            check(helper, ChestBlockEntity.getOpenCount(level, pos) == 0, what + " still counts as open after closing");
+        }
         helper.succeed();
     }
 

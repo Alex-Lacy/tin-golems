@@ -3,6 +3,16 @@
   "minVersion": "0.8",
   "package": "tingolems.mixin",
   "compatibilityLevel": "JAVA_25",
-  "mixins": ["CompoundContainerAccessor", "TransportItemsBetweenContainersMixin"],
-  "injectors": {"defaultRequire": 1}
+  "mixins": [
+    "CompoundContainerAccessor",
+    "SlotAccessor",
+    "TransportItemsBetweenContainersMixin"
+  ],
+  "client": [
+    "client.AbstractContainerScreenAccessor",
+    "client.ContainerScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

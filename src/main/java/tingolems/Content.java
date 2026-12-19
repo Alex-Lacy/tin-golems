@@ -17,6 +17,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -93,9 +94,10 @@ public final class Content {
     public static final DeferredItem<BlockItem> WIRELESS_TIN_CHEST_ITEM = ITEMS.registerSimpleBlockItem(WIRELESS_TIN_CHEST);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TinChestBlockEntity>> TIN_CHEST_BE = BLOCK_ENTITIES.register("tin_chest",
             () -> new BlockEntityType<>(TinChestBlockEntity::new, TIN_CHEST.get(), WIRELESS_TIN_CHEST.get()));
-    public static final DeferredHolder<MenuType<?>, MenuType<TinChestMenu>> TIN_CHEST_MENU = MENUS.register("tin_chest",
+    // Typed as vanilla's chest menu: a tin chest's menu and screen are vanilla's, with a wider layout.
+    public static final DeferredHolder<MenuType<?>, MenuType<ChestMenu>> TIN_CHEST_MENU = MENUS.register("tin_chest",
             () -> new MenuType<>((id, inventory) -> new TinChestMenu(Content.TIN_CHEST_MENU.get(), id, inventory, TinChestMenu.SINGLE_ROWS), FeatureFlags.VANILLA_SET));
-    public static final DeferredHolder<MenuType<?>, MenuType<TinChestMenu>> TIN_CHEST_DOUBLE_MENU = MENUS.register("tin_chest_double",
+    public static final DeferredHolder<MenuType<?>, MenuType<ChestMenu>> TIN_CHEST_DOUBLE_MENU = MENUS.register("tin_chest_double",
             () -> new MenuType<>((id, inventory) -> new TinChestMenu(Content.TIN_CHEST_DOUBLE_MENU.get(), id, inventory, TinChestMenu.DOUBLE_ROWS), FeatureFlags.VANILLA_SET));
 
     // ----- retrieval -----

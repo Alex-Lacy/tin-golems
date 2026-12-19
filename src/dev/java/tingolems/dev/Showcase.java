@@ -343,6 +343,15 @@ public final class Showcase {
         use(new BlockPos(10, G, 0));
         shot("gui_chest_2_pair");
         client(4, Showcase::close);
+        // A vanilla chest, to compare what other mods add to its screen with what they add to ours.
+        server(10, s -> {
+            s.overworld().setBlockAndUpdate(new BlockPos(3, G, z + 8), Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH));
+            player(s).teleportTo(s.overworld(), 3.5, G, z + 6.5, Set.of(), 0, 30, true);
+        });
+        client(30, () -> {});
+        use(new BlockPos(3, G, z + 8));
+        shot("gui_chest_3_vanilla");
+        client(4, Showcase::close);
         // Range card IV on claimed land, for the longest status line the retrieval screen has.
         server(10, s -> {
             ServerPlayer player = player(s);

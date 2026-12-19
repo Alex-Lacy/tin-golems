@@ -14,9 +14,12 @@ the outside only: sneak and right-click the frame with the item, and sneak and r
 take the item back. A pair shares one label. Tin and wireless chests do not pair with each other. There are no locks:
 the frame is the whole access rule.
 
-Other mods and vanilla see tin chests as chests. Hoppers and other mods' pipes and inventory tools reach them the way
-they reach a vanilla chest (a pair counts as one inventory). Copper golems deliver into them and follow the labels:
-a labeled tin chest only takes its own item, and an unlabeled one is treated like a plain chest.
+Other mods and vanilla see tin chests as chests, because they are built on vanilla's own: the block is a chest block,
+the menu is vanilla's chest menu and the screen is vanilla's chest screen, only laid out twelve slots wide. So mods that
+add to chest screens (sort buttons, quick transfer) add to tin chests too. Hoppers and other mods' pipes and inventory
+tools reach them the way they reach a vanilla chest (a pair counts as one inventory), they are in the `c:chests` tags,
+and piglins guard them. Copper golems deliver into them and follow the labels: a labeled tin chest only takes its own
+item, and an unlabeled one is treated like a plain chest.
 
 **Tin golem.** Placing it puts down a flat home dock with the golem standing on it as a statue. A redstone signal
 into the dock switches the golem on; when the signal stops it walks home and switches off. While on, it takes items
