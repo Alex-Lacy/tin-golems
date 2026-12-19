@@ -190,19 +190,23 @@ public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
         graphics.pose().popMatrix();
     }
 
-    /** The reach as shown: blocks to each side, or the owner's whole domain (Range Card IV). */
-    private Component rangeText() {
-        return menu.range() == RetrievalBlockEntity.DOMAIN ? Component.translatable("gui.tingolems.retrieval.reach.domain")
-                : Component.literal(String.valueOf(menu.range()));
+    /** How many chests are in reach and how far that is; with Range Card IV, the owner's whole domain. */
+    private Component status() {
+        boolean one = menu.chests() == 1;
+        if (menu.range() == RetrievalBlockEntity.DOMAIN)
+            return Component.translatable(one ? "gui.tingolems.retrieval.status.domain.one" : "gui.tingolems.retrieval.status.domain", menu.chests());
+        return Component.translatable(one ? "gui.tingolems.retrieval.status.one" : "gui.tingolems.retrieval.status", menu.chests(), menu.range());
     }
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractLabels(graphics, mouseX, mouseY);
         if (!menu.lit()) return;
-        Component status = Component.translatable(menu.chests() == 1 ? "gui.tingolems.retrieval.status.one" : "gui.tingolems.retrieval.status",
-                menu.chests(), rangeText());
-        graphics.text(font, status, GRID_X + COLUMNS * 18 - 1 - font.width(status), inventoryLabelY, TEXT, false);
+        // The status shares its line with the word Inventory. In a language where the two would touch, it shrinks to the count.
+        int right = GRID_X + COLUMNS * 18 - 1, room = right - (inventoryLabelX + font.width(playerInventoryTitle) + 6);
+        Component status = status();
+        if (font.width(status) > room) status = Component.translatable("gui.tingolems.retrieval.status.short", menu.chests());
+        if (font.width(status) <= room) graphics.text(font, status, right - font.width(status), inventoryLabelY, TEXT, false);
     }
 
     @Override
@@ -226,7 +230,7 @@ public class RetrievalScreen extends AbstractContainerScreen<RetrievalMenu> {
                     Component.translatable("gui.tingolems.retrieval.fuel.hint").withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
         } else if (hoveredSlot != null && !hoveredSlot.hasItem() && hoveredSlot.index == 1) {
             graphics.setComponentTooltipForNextFrame(font, List.of(Component.translatable("gui.tingolems.retrieval.card_slot"),
-                    Component.translatable("gui.tingolems.retrieval.card_slot.hint", rangeText()).withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
+                    Component.translatable("gui.tingolems.retrieval.card_slot.hint", menu.range()).withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
         } else {
             super.extractTooltip(graphics, mouseX, mouseY);
         }

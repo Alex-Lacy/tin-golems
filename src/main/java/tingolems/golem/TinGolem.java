@@ -1,5 +1,8 @@
 package tingolems.golem;
 
+import java.util.UUID;
+import java.util.Optional;
+import tingolems.domain.Domain;
 import tingolems.Content;
 import tingolems.chest.TinChestBlock;
 import java.util.ArrayList;
@@ -73,6 +76,10 @@ public class TinGolem extends AbstractGolem implements ContainerUser {
     private static final EntityDataAccessor<Integer> MODE = SynchedEntityData.defineId(TinGolem.class, EntityDataSerializers.INT);
 
     private @Nullable BlockPos home;
+    // Who owns the land under the dock, asked once a tick at most (path finding asks for every step).
+    private long landTick = -1;
+    private boolean landLive;
+    private Optional<UUID> landOwner = Optional.empty();
     /** The stacks carried besides the one in hand. */
     private final List<ItemStack> pack = new ArrayList<>(List.of(ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY));
     private final GolemJob job = new GolemJob(this);
@@ -129,7 +136,10 @@ public class TinGolem extends AbstractGolem implements ContainerUser {
                     @Override
                     public PathType getPathTypeOfMob(PathfindingContext context, int x, int y, int z, Mob mob) {
                         PathType type = super.getPathTypeOfMob(context, x, y, z, mob);
-                        return type == PathType.WALKABLE && isChest(context.getBlockState(new BlockPos(x, y - 1, z))) ? PathType.BLOCKED : type;
+                        if (type == PathType.WALKABLE && isChest(context.getBlockState(new BlockPos(x, y - 1, z)))) return PathType.BLOCKED;
+                        // Its way never leaves its own land. One that has ended up outside may walk back in.
+                        if (type != PathType.BLOCKED && !onOwnLand(new BlockPos(x, y, z)) && onOwnLand(blockPosition())) return PathType.BLOCKED;
+                        return type;
                     }
                 };
                 return new PathFinder(nodeEvaluator, maxVisitedNodes);
@@ -368,11 +378,27 @@ public class TinGolem extends AbstractGolem implements ContainerUser {
 
     // ----- players -----
 
-    /** An empty hand takes whatever the golem is carrying. */
+    /**
+     * Whether the golem may put its feet here: on the land its dock stands on, where its owner's protection covers it
+     * and what it carries. Anywhere, where claims aren't live.
+     */
+    public boolean onOwnLand(BlockPos feet) {
+        if (home == null || !(level() instanceof ServerLevel server)) return true;
+        long now = server.getGameTime();
+        if (now != landTick) {
+            landTick = now;
+            landLive = Domain.applies(server);
+            landOwner = landLive ? Domain.owner(server, home) : Optional.empty();
+        }
+        return !landLive || landOwner.equals(Domain.owner(server, feet));
+    }
+
+    /** An empty hand takes whatever the golem is carrying, if the player may use things on the land its dock stands on. */
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (player.getItemInHand(hand).isEmpty() && hasCargo()) {
             if (level() instanceof ServerLevel server) {
+                if (player.isSpectator() || home != null && !Domain.mayUse(server, home, player)) return InteractionResult.FAIL;
                 dropCargo(server, player.position());
                 job.reset();
             }
@@ -383,6 +409,9 @@ public class TinGolem extends AbstractGolem implements ContainerUser {
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
+        // Players are answered by the land the dock stands on, wherever the golem happens to be standing, and for every
+        // kind of hit: a statue is handled here, before the damage events a land protection mod would hear.
+        if (source.getEntity() instanceof Player attacker && home != null && !Domain.mayBreak(level, home, attacker)) return false;
         if (mode() != Mode.OFF) return super.hurtServer(level, source, damage);
         // A statue shrugs off everything but a player's hand: two quick hits knock it loose as an item.
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return super.hurtServer(level, source, damage);

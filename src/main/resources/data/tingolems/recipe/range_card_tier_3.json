@@ -9,9 +9,9 @@
     "E": "minecraft:ender_eye"
   },
   "pattern": [
-    "RQR",
+    "RER",
     "LCL",
-    "RER"
+    "RQR"
   ],
   "result": {
     "id": "tingolems:range_card_tier_3"

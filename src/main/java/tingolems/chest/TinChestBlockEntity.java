@@ -1,7 +1,7 @@
 package tingolems.chest;
 
 import tingolems.Content;
-import java.util.List;
+import tingolems.mixin.CompoundContainerAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
@@ -16,16 +16,12 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
-import net.minecraft.world.entity.ContainerUser;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.storage.ValueInput;
@@ -40,31 +36,6 @@ public class TinChestBlockEntity extends ChestBlockEntity {
     public static final int SLOTS = 36;
 
     private ItemStack label = ItemStack.EMPTY;
-
-    // The vanilla counter only knows vanilla's chest menu, so tin chests count their own openers.
-    private final ContainerOpenersCounter openers = new ContainerOpenersCounter() {
-        @Override
-        protected void onOpen(Level level, BlockPos pos, BlockState state) {
-            if (state.getBlock() instanceof ChestBlock chest) playChestSound(level, pos, state, chest.getOpenChestSound());
-        }
-
-        @Override
-        protected void onClose(Level level, BlockPos pos, BlockState state) {
-            if (state.getBlock() instanceof ChestBlock chest) playChestSound(level, pos, state, chest.getCloseChestSound());
-        }
-
-        @Override
-        protected void openerCountChanged(Level level, BlockPos pos, BlockState state, int previous, int current) {
-            TinChestBlockEntity.this.signalOpenCount(level, pos, state, previous, current);
-        }
-
-        @Override
-        public boolean isOwnContainer(Player player) {
-            if (!(player.containerMenu instanceof TinChestMenu menu)) return false;
-            Container container = menu.container();
-            return container == TinChestBlockEntity.this || container instanceof CompoundContainer both && both.contains(TinChestBlockEntity.this);
-        }
-    };
 
     public TinChestBlockEntity(BlockPos pos, BlockState state) {
         super(Content.TIN_CHEST_BE.get(), pos, state);
@@ -87,7 +58,7 @@ public class TinChestBlockEntity extends ChestBlockEntity {
 
     @Override
     protected AbstractContainerMenu createMenu(int id, Inventory inventory) {
-        return new TinChestMenu(Content.TIN_CHEST_MENU.get(), id, inventory, this, new LabelContainer(this), TinChestMenu.SINGLE_ROWS);
+        return new TinChestMenu(Content.TIN_CHEST_MENU.get(), id, inventory, this, TinChestMenu.SINGLE_ROWS);
     }
 
     // ----- label -----
@@ -99,6 +70,12 @@ public class TinChestBlockEntity extends ChestBlockEntity {
         if (!(state.getBlock() instanceof TinChestBlock) || state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) return null;
         BlockPos other = ChestBlock.getConnectedBlockPos(worldPosition, state);
         return level.isLoaded(other) && level.getBlockEntity(other) instanceof TinChestBlockEntity chest ? chest : null;
+    }
+
+    /** The tin chest behind a storage, whether that is one chest or the two halves of a pair together. Null for anything else. */
+    public static @Nullable TinChestBlockEntity of(Container storage) {
+        if (storage instanceof TinChestBlockEntity chest) return chest;
+        return storage instanceof CompoundContainer && ((CompoundContainerAccessor) storage).tingolems$first() instanceof TinChestBlockEntity chest ? chest : null;
     }
 
     /** What this chest is labeled for: its own label, or its other half's. Empty for a drop-off chest. */
@@ -221,41 +198,9 @@ public class TinChestBlockEntity extends ChestBlockEntity {
     @Override
     public void setChanged() {
         super.setChanged();
-        if (level instanceof ServerLevel server) ChestIndex.of(server).bump();
-    }
-
-    // ----- openers -----
-
-    @Override
-    public void startOpen(ContainerUser user) {
-        if (!remove && !user.getLivingEntity().isSpectator())
-            openers.incrementOpeners(user.getLivingEntity(), getLevel(), getBlockPos(), getBlockState(), user.getContainerInteractionRange());
-    }
-
-    @Override
-    public void stopOpen(ContainerUser user) {
-        if (!remove && !user.getLivingEntity().isSpectator()) openers.decrementOpeners(user.getLivingEntity(), getLevel(), getBlockPos(), getBlockState());
-    }
-
-    @Override
-    public List<ContainerUser> getEntitiesWithContainerOpen() {
-        return openers.getEntitiesWithContainerOpen(getLevel(), getBlockPos());
-    }
-
-    @Override
-    public void recheckOpen() {
-        if (!remove) openers.recheckOpeners(getLevel(), getBlockPos(), getBlockState());
-    }
-
-    private static void playChestSound(Level level, BlockPos pos, BlockState state, SoundEvent sound) {
-        ChestType type = state.getValue(ChestBlock.TYPE);
-        if (type == ChestType.LEFT) return;
-        double x = pos.getX() + 0.5, y = pos.getY() + 0.5, z = pos.getZ() + 0.5;
-        if (type == ChestType.RIGHT) {
-            var side = ChestBlock.getConnectedDirection(state);
-            x += side.getStepX() * 0.5;
-            z += side.getStepZ() * 0.5;
+        if (level instanceof ServerLevel server) {
+            ChestIndex.of(server).bump();
+            if (wireless()) WirelessIndex.of(server).touch(this);
         }
-        level.playSound(null, x, y, z, sound, SoundSource.BLOCKS, 0.5F, level.getRandom().nextFloat() * 0.1F + 0.9F);
     }
 }

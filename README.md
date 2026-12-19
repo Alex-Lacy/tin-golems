@@ -9,10 +9,17 @@ provides them, the tin recipes stay switched off and everything is in the Tin Go
 ## What is in it
 
 **Tin chest and wireless tin chest.** 36 slots (a pair holds 72). Each has a frame on its front. Put an item in the
-frame and the chest is labeled for that item; leave it empty and the chest is a drop-off chest. Set the label in the
-chest's screen, or sneak and right-click the frame with the item (sneak with an empty hand to take it back). A pair
-shares one label. Tin and wireless chests do not pair with each other. There are no locks: the frame is the whole
-access rule.
+frame and the chest is labeled for that item; leave it empty and the chest is a drop-off chest. The label is set from
+the outside only: sneak and right-click the frame with the item, and sneak and right-click it with an empty hand to
+take the item back. A pair shares one label. Tin and wireless chests do not pair with each other. There are no locks:
+the frame is the whole access rule.
+
+Other mods and vanilla see tin chests as chests, because they are built on vanilla's own: the block is a chest block,
+the menu is vanilla's chest menu and the screen is vanilla's chest screen, only laid out twelve slots wide. So mods that
+add to chest screens (sort buttons, quick transfer) add to tin chests too. Hoppers and other mods' pipes and inventory
+tools reach them the way they reach a vanilla chest (a pair counts as one inventory), they are in the `c:chests` tags,
+and piglins guard them. Copper golems deliver into them and follow the labels: a labeled tin chest only takes its own
+item, and an unlabeled one is treated like a plain chest.
 
 **Tin golem.** Placing it puts down a flat home dock with the golem standing on it as a statue. A redstone signal
 into the dock switches the golem on; when the signal stops it walks home and switches off. While on, it takes items
@@ -34,6 +41,21 @@ Dominion, reaches every wireless tin chest on your land, outposts included, and 
 lasts 40 minutes). Chests in unloaded chunks are listed as they were when last seen, and taking from one loads it for
 a moment. Without Dominion, or where its claims don't apply, card IV works like card III.
 
+Golems also keep their feet on the land their dock stands on: they never stand, stroll or path across a border, so a
+chest that can only be reached from a neighbour's side is left alone. Only players who may use things on that land can
+label or unlabel its chests or ask a golem for its cargo, and only the owner and their allies can knock a switched-off
+golem loose. A retrieval screen closes the moment the land under the block changes hands or its owner stops trusting
+the player looking at it.
+
+This guards other players' storage, so it fails closed. If Dominion is installed but its API is a version Tin Golems
+doesn't know, or a call into it fails, golems and retrieval blocks use nothing in the overworld and the log says why.
+Tin Golems calls `rulesApply`, `ownerAt`, `mayBreak` and `mayUse` from Dominion's API version 1. `mayUse` is newer
+than the rest, so with a Dominion from before it, the land owner checks and Dominion's own right-click rule do its job.
+
+In a world that isn't a Dominion world, Tin Golems works as it does without Dominion. Dominion says so itself from
+0.2.0-beta.60 on. Older builds said claim rules apply in every overworld, which made every such world one big
+wilderness where nothing worked, so for those Tin Golems also asks Dominion whether the world is a Dominion world.
+
 ## Recipes
 
 `T` tin ingot, `B` tin block.
@@ -47,8 +69,8 @@ a moment. Without Dominion, or where its claims don't apply, card IV works like 
 | Retrieval block | B, lapis block, B | ender pearl, comparator, ender pearl | B, lapis block, B |
 | Range card I | T, ender pearl, T | redstone, coal block, redstone | T, redstone, T |
 | Range card II | T, eye of ender, T | gold block, card I, gold block | T, lapis lazuli, T |
-| Range card III | redstone block, quartz block, redstone block | lapis block, card II, lapis block | redstone block, eye of ender, redstone block |
-| Range card IV (Dominion only) | B, nether star, B | diamond block, card III, diamond block | B, empty, B |
+| Range card III | redstone block, eye of ender, redstone block | lapis block, card II, lapis block | redstone block, quartz block, redstone block |
+| Range card IV (Dominion only) | B, eye of ender, B | diamond block, card III, diamond block | B, nether star, B |
 
 ## Settings
 
