@@ -96,6 +96,7 @@ public class DockBlock extends BaseEntityBlock {
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         if (!(level instanceof ServerLevel server) || !(level.getBlockEntity(pos) instanceof DockBlockEntity dock)) return;
+        DockOrphans.of(server).take(pos); // an entry left by an earlier dock on this spot is not about this one
         TinGolem golem = Content.TIN_GOLEM.get().create(server, EntitySpawnReason.SPAWN_ITEM_USE);
         if (golem == null) return;
         Direction facing = state.getValue(FACING);

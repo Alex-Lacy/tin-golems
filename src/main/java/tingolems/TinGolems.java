@@ -1,5 +1,6 @@
 package tingolems;
 
+import net.neoforged.bus.api.EventPriority;
 import com.mojang.logging.LogUtils;
 import tingolems.chest.ChestIndex;
 import tingolems.chest.TinChestBlock;
@@ -32,7 +33,7 @@ public final class TinGolems {
         modBus.addListener(RetrievalPayloads::register);
         modBus.addListener((EntityAttributeCreationEvent event) -> event.put(Content.TIN_GOLEM.get(), TinGolem.createAttributes().build()));
         IEventBus gameBus = NeoForge.EVENT_BUS;
-        gameBus.addListener(TinChestBlock::onRightClickBlock);
+        gameBus.addListener(EventPriority.LOW, TinChestBlock::onRightClickBlock);
         gameBus.addListener((ServerStoppedEvent event) -> ChestIndex.clearAll());
     }
 
