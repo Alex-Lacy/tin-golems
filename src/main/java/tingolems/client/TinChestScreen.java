@@ -13,7 +13,8 @@ import net.minecraft.world.inventory.ChestMenu;
 
 /**
  * A tin chest's screen: twelve slots wide, three rows for one chest and six for a pair. It is a vanilla chest screen
- * with its own size and background, so that mods which add to chest screens add to this one too.
+ * with its own size and background, so that mods which add to chest screens add to this one too. Under the chest's
+ * rows the window steps in to the width of the player's inventory, so there is no bare panel either side of it.
  */
 public class TinChestScreen extends ContainerScreen {
     private static final Identifier SINGLE = TinGolems.id("textures/gui/container/tin_chest.png");
@@ -29,6 +30,14 @@ public class TinChestScreen extends ContainerScreen {
         size.tingolems$setImageHeight(TinChestMenu.inventoryY(rows) + 83);
         this.inventoryLabelX = TinChestMenu.INVENTORY_X;
         this.inventoryLabelY = TinChestMenu.inventoryY(rows) - 11;
+    }
+
+    /** The window is cut away either side of the inventory, and a click there is a click outside it. */
+    @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
+        if (super.hasClickedOutside(mouseX, mouseY, left, top)) return true;
+        double x = mouseX - left, y = mouseY - top;
+        return y >= TinChestMenu.stepY(rows) && (x < TinChestMenu.STEM_X || x >= TinChestMenu.STEM_X + TinChestMenu.STEM_WIDTH);
     }
 
     @Override

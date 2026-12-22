@@ -129,6 +129,9 @@ public final class Showcase {
             chest(level, 6, G, 0, false, ChestType.SINGLE, Items.DIAMOND);
             chest(level, 6, G + 1, 0, false, ChestType.SINGLE, Items.EMERALD);
             chest(level, 8, G, 0, false, ChestType.SINGLE, Items.COBBLESTONE);
+            // Dark items, which are the hardest to make out in the frame.
+            chest(level, 4, G + 1, 0, false, ChestType.SINGLE, Items.OBSIDIAN);
+            chest(level, 8, G + 1, 0, false, ChestType.SINGLE, Items.COAL);
             chest(level, 11, G, 0, false, ChestType.LEFT, null);
             chest(level, 10, G, 0, false, ChestType.RIGHT, Items.REDSTONE);
             chest(level, 13, G, 0, true, ChestType.SINGLE, Items.IRON_INGOT);
@@ -149,6 +152,8 @@ public final class Showcase {
         shot("chests_5_pair_close");
         look(8, 14, G + 1.2, 3.0, 14.5, G + 0.8, 0);
         shot("chests_6_wireless_close");
+        look(8, 6.5, G + 1.3, 3.4, 6.5, G + 1.0, 0);
+        shot("chests_4b_dark_labels");
         look(8, 5.2, G + 1.5, 2.2, 9, G + 0.4, 0.4);
         shot("chests_7_along");
         look(8, 12.3, G + 2.6, 2.4, 14.5, G + 0.5, 0.5);
